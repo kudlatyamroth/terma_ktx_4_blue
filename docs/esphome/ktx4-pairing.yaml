@@ -1,0 +1,44 @@
+# One-time pairing of Terma KTX 4 Blue with an ESP32 (ESPHome).
+# Merge into your ESP32 node config, flash, wait for pairing, then REMOVE the
+# ble_client + sensor blocks again (see README.md in this folder).
+#
+# Only change: the MAC is set once via substitutions (owner's original had it twice).
+
+substitutions:
+  ktx4_mac: "XX:XX:XX:XX:XX:XX"
+
+logger:
+  level: DEBUG # needed to see the pairing log lines
+
+esp32_ble:
+  io_capability: keyboard_only
+
+ble_client:
+  - mac_address: "${ktx4_mac}"
+    id: terma_ktx4
+    on_passkey_request:
+      then:
+        - logger.log: "Passkey requested - replying 123456"
+        - ble_client.passkey_reply:
+            id: terma_ktx4
+            passkey: 123456
+    on_connect:
+      then:
+        - logger.log: "Connected - forcing MITM encryption"
+        - lambda: |-
+            esp_bd_addr_t remote_bda;
+            sscanf("${ktx4_mac}", "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx",
+                   &remote_bda[0], &remote_bda[1], &remote_bda[2],
+                   &remote_bda[3], &remote_bda[4], &remote_bda[5]);
+            esp_ble_set_encryption(remote_bda, ESP_BLE_SEC_ENCRYPT_MITM);
+
+# Reading a protected characteristic is what makes the device ask for the passkey.
+# Without this sensor no pairing request ever happens.
+sensor:
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: terma_ktx4
+    name: "Terma KTX4 Pairing Trigger"
+    service_uuid: "D97352B0-D19E-11E2-9E96-0800200C9A66"
+    characteristic_uuid: "D97352B1-D19E-11E2-9E96-0800200C9A66"
+    update_interval: 5s
