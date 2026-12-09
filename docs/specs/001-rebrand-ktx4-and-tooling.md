@@ -80,8 +80,7 @@ None (advertised name known: `KTX4 Blue TERMA`).
 
 ## 7. Step-by-Step Checklist
 
-- [ ] **Step 1:** Tooling (`pyproject.toml`, `justfile`, `.gitignore`); run `just py-check` on the
-      existing code — formatting-only commit, no logic changes.
+- [ ] **Step 1:** ~~Tooling~~ moved to SPEC-003 step 1; here only `.gitignore` and the `.idea/` switch to the Python interpreter from `.venv`.
 - [ ] **Step 2:** Rename directory, domain, classes, `device_info` helper, comments to English.
 - [ ] **Step 3:** `manifest.json`, `hacs.json`, `strings.json`, `en.json`, new `pl.json`, remove `cs.json`.
 - [ ] **Step 4:** Remove `HA_custom_thermostat_panel/`, `pair_terma.sh`; merge INSTALL / QUICKSTART /

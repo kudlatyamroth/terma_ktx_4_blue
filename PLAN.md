@@ -122,6 +122,11 @@ usunąć klimat „Room”, jeśli ma dodatkowe tryby — `preset_modes`).
 
 ---
 
+## Kolejność (2026-12-09)
+
+Po capture 001 robimy najpierw **SPEC-003 (odczyty, tylko do odczytu)**, potem SPEC-001 (rename).
+Tooling z SPEC-001 przeszedł do SPEC-003 krok 1.
+
 ## Decyzje (2026-12-08)
 
 - Domena `terma_ktx4_blue`.

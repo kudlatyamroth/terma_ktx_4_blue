@@ -26,7 +26,7 @@ so the raw bytes can be rebuilt from the logged numbers (`value * 10` → 2 byte
 
 | What | Value | Source |
 | :--- | :--- | :--- |
-| Mode (off / on, room or element mode) | room temperature mode (schedule? — to confirm) | owner |
+| Mode (off / on, room or element mode) | **schedule, room temperature** | owner (app) |
 | Element target | ? | — |
 | Room target | **24 °C** | owner (set in app) |
 | Room actual | **24 °C** (app, reported later the same evening; app likely rounds to whole degrees) | BlueLine app |
