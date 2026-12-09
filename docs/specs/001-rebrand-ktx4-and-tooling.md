@@ -66,6 +66,10 @@ Owner decisions (2026-12-08):
 - README rewritten for KTX 4; credits to the original author kept; pairing section only points to
   `PAIRING_GUIDE.md` (rewritten in SPEC-002).
 - `CHANGELOG.md`: new `0.1.0` fork section on top; MOA history kept under "Upstream history".
+- Credits: `CREDITS.md` (added 2026-12-09) is the single place for thanks (johnfromul, the KTX4
+  gist, HA forum thread). README gets a short "Credits" section linking to it; `info.md` too.
+- `LICENSE`: keep `Copyright (c) 2026 johnfromul` (required by MIT) and add a line for the fork's
+  changes.
 
 ## 5. Owner Measurements Needed
 
