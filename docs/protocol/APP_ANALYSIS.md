@@ -1,0 +1,141 @@
+# Terma BlueLine app — protocol notes
+
+Source: the owner's own copy of the official app (`com.ready4s.termagroup` 2.3.8, versionCode 213),
+pulled from their phone with adb on 2026-12-09 and decompiled locally with jadx 1.5.1 for
+interoperability. The decompiled code stays outside git (`terma_src/` is in `.gitignore`). This file
+only describes behaviour in our own words.
+
+Evidence level: "app source" shows what the app **does**, not what the device accepts. A field still
+needs captures to become `verified` in `KTX4_BLE.md`, except where a capture already matched.
+
+## Services and characteristics
+
+Parameters service `d97352b0-d19e-11e2-9e96-0800200c9a66`:
+
+| UUID | App name | Our status |
+| :--- | :--- | :--- |
+| `d97352b1-…` | ROOM_TEMPERATURE | decoded, verified |
+| `d97352b2-…` | HEATER_TEMPERATURE | decoded, verified (target), current hypothesis |
+| `d97352b3-…` | OPERATING_MODE | decoded, verified for 0/5/6/7 |
+| `d97352b4-…` | POWER_CONSUMPTION | new, not read yet (app only shows the raw bytes) |
+| `d97352b5-…` | DATE | new (clock sync) |
+| `d97352b6-…` | TIMER | new: byte 0 = minutes to end; write `[0x00, minutes]` |
+| `d97352b7-…` | EARLIER_START | new (schedule early start) |
+| `d97352b8-…` | DIAGNOSTIC | new: raw bytes, app prints them as hex in rows of 8 |
+
+Data transfer service `d973f2e0-b19e-11e2-9e96-0800200c9a66` (schedule upload/download):
+`d973f2e1-…` RECEIVE_DATA, `d973f2e2-…` SEND_DATA. Frames carry a CRC-16 (poly `0x1021`,
+init `0xFFFF`, appended big-endian). Schedule temperature bytes: bit 7 set = heater target, clear =
+room target; bits 0–6 = degrees.
+
+## Schedule (weekly program)
+
+Layout (decoded from the app's encoder/decoder):
+- 7 days, **Monday first**, 48 slots per day = **30-minute** resolution → 336 bytes, padded with
+  4 zero bytes to 340.
+- One byte per slot: bit 7 = target (`1` heater, `0` room), bits 0–6 = temperature in whole °C,
+  `0x00` = off. The app reads the day's target from the day's first slot (one target per day in
+  the app UI); the format itself allows per-slot targets.
+- Transferred as **34 packets** of 10 slot bytes.
+
+Packet frame (15 bytes): `55 | n (1..34) | 22 | 10 slot bytes | crc_hi crc_lo`, CRC over bytes 0–12.
+CRC = CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`, no reflection, no xor-out).
+
+**Read** (per packet n = 1..34): write `BB n 22 crc_hi crc_lo` (CRC over the first 3 bytes) to
+`d973f2e1` (RECEIVE_DATA), then read `d973f2e2` (SEND_DATA); slot bytes are frame bytes 3–12.
+Then read b7 (EARLIER_START).
+
+**Write:** enable notifications on `d973f2e1`, write packet 1 to `d973f2e2`. The device notifies
+which packet it wants next (notification byte 1 = packet number); send that packet (max 5 retries
+per packet). Done when notification bytes 1 and 2 are both `00`. Then write b7 = early start in
+minutes (1 byte). The heater shows a horizontal dash and runs the program (manual, p. 19).
+
+## Clock (b5 DATE)
+
+3 bytes: `[weekday 1=Mon..7=Sun, hour, minute]`. On every basic read the app compares the device
+clock with the phone and writes it when they differ. The schedule depends on this clock.
+
+## Timer (b6)
+
+"Dryer" is only an internal name. The app's timer dialog (confirmed by the owner: "Return to previous program" / "Turn off") has one choice for what happens when the
+timer ends: **turn off** → modes `1`/`2`, **return to the previous mode** → modes `3`/`4`. Room vs
+heater comes from the device's current target. The English manual calls the local 1–4 h key timer
+"Dryer mode"; the Polish one calls it "Funkcja TIMER".
+
+
+Start timer (app): write `00 00 hi lo` temperature to b1 (room) or b2 (heater) → write mode `1`
+(timer room) or `2` (timer heater) to b3 → write `[0x00, minutes]` to b6. A read's byte 0 =
+minutes to the end. Manual: 1–240 min via app, any
+temperature, room or heater measurement (timer modes `1`/`2`).
+
+## Heating-time counter (b4)
+
+4 bytes. The app reads it on every basic poll, keeps a per-device **rated power** setting
+(user-entered "power output", range 120–1000 W per the owner) to turn it into energy, and **resets** it by writing `00 00 00 00`.
+The byte layout of the counter is not decoded here yet (captures in SPEC-006).
+
+## Device class (b8)
+
+The app maps b8 byte 0: low nibble `0xF` → "second" device class, otherwise "first" (changes
+which UI the app shows). Our unit: to capture.
+
+## Owner's manual (KTX 4 Blue, Polish edition, Terma 2024-02-08)
+
+- Local mode: 5 temperature levels; heater 30–60 °C, room 15–30 °C. Factory default = heater
+  sensor; the built-in room sensor is enabled from the app; an external Bluetooth room sensor is
+  supported.
+- Local timer ("dryer"): 1–4 h in full hours, display shows "H".
+- Heating-time counter: shows real heating time (`E hh-mm`); energy = hours × rated power.
+  Likely what b4 POWER_CONSUMPTION exposes (to verify).
+- Anti-freeze: when off but powered and the sensor drops below 6 °C, it heats; display alternates A/F.
+- BLE name "Terma Wireless" in the manual (our unit advertises `KTX4 Blue TERMA`), authorisation
+  code 123456; pairing = hold the power key ~5 s, icon pulses, 30 s window.
+- Errors: E1 = temperature sensor error, E2 = overheating (protective fuse above 82 °C).
+
+## Temperatures (b1, b2)
+
+- **Write:** the setpoint in **whole degrees** × 10 as a 4-byte big-endian int → `00 00 hi lo`
+  (30 °C → `00 00 01 2c`). Only the characteristic of the mode's target (room or heater) is written.
+- **Read:** the app computes `hi * 255 + lo` (not 256), divides by 10 and **rounds to whole
+  degrees**. The gist copied this. Because the app writes with ×256 (`01 2c` = 300 = 30.0), the
+  device stores standard big-endian values; the app's ×255 read is a display bug hidden by rounding.
+  Our ×256 decoder is correct (captures 002, 008).
+- App ranges: room 15–30 °C, heater 30–60 °C (matches the owner's report).
+
+## Operating mode (b3)
+
+1 byte. The app masks bit 7 (`& 0x7F`) before decoding — meaning of bit 7 unknown (candidate:
+"relay on / heating now"; to check in captures). Some models encode a "fil pilote" offset in the
+tens; KTX 4 values seen so far have none.
+
+| Value | App name | Target | Seen on KTX 4 |
+| :--- | :--- | :--- | :--- |
+| 0 | TURNED_OFF | — | yes (004, 005) |
+| 1 | TIMER_ROOM — UI: timer, *turn off* when it ends | room | no |
+| 2 | TIMER_HEATER — UI: timer, *turn off* | heater | no |
+| 3 | DRYER_ROOM — UI: timer, *return to previous mode* when it ends | room | no |
+| 4 | DRYER_HEATER — UI: timer, *return to previous mode* | heater | no |
+| 5 | MANUAL_ROOM ("custom") | room | yes |
+| 6 | MANUAL_HEATER | heater | yes (008) |
+| 7 | SCHEDULE_ROOM | room | yes |
+| 8 | SCHEDULE_HEATER | heater | pending owner capture |
+| 9 | ANTIFREEZE | — | no |
+| 16 | OVERHEAT (error) | — | no |
+| 17 | THERMISTOR_ERROR | — | no |
+| 18 | WORK_ON_DRY (error) | — | no |
+| 19 | OPEN_CO (error) | — | no |
+
+## Write sequences
+
+- **Set mode + temperature:** write mode byte to b3 → write `00 00 hi lo` to b1 (room-target
+  modes) or b2 (heater-target modes) → read back basic parameters.
+- **Set mode only:** write mode byte → wait 1 s → read back mode, room and heater characteristics.
+
+## Pairing
+
+- The app filters devices by MAC prefix `CC:22:37` (Terma OUI).
+- Pairing is plain Android bonding with PIN `123456` (legacy PIN variant). There is no extra
+  application-level authentication: once the phone holds a valid bond, the app reads and writes.
+- So "not authorized" on the phone means the **Android bond no longer matches the heater's stored
+  key** (e.g. the heater re-paired with another central such as the ESP32 proxy and dropped or
+  replaced the phone's key). How many bonds the KTX 4 keeps is unknown.
