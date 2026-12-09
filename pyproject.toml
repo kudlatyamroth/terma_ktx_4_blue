@@ -13,6 +13,16 @@ dev = [
     "homeassistant>=2026.12.1",
     "bleak>=0.21.0",
     "bleak-retry-connector>=3.1.0",
+    # Requirements of HA's bluetooth, usb and hassio components (not in the homeassistant wheel);
+    # needed to import the integration package in tests and for ty.
+    "aiousbwatcher",
+    "serialx",
+    "habluetooth",
+    "bluetooth-adapters",
+    "bluetooth-auto-recovery",
+    "bluetooth-data-tools",
+    "dbus-fast",
+    "aiohasupervisor",
     "pytest>=8",
     "ruff>=0.14",
     "ty>=0.0.1a20",
@@ -27,11 +37,7 @@ line-length = 100
 
 [tool.ty.environment]
 python-version = "3.14"
-# protocol.py is imported by tests as a top-level module (see [tool.pytest.ini_options]).
-extra-paths = ["custom_components/terma_moa_blue"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Import protocol.py directly: importing the package would run __init__.py, which pulls in
-# Home Assistant's bluetooth stack and its optional dependencies.
-pythonpath = ["custom_components/terma_moa_blue"]
+pythonpath = ["."]

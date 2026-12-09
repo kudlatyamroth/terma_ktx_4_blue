@@ -35,7 +35,7 @@ temperatures) are wrong for KTX 4. Correct writes come in a later spec once read
 
 - New: `pyproject.toml`, `justfile`, `uv.lock` (tooling, moved here from SPEC-001 step 1).
 - New: `custom_components/terma_moa_blue/protocol.py`.
-- New: `tests/test_protocol.py`, `tests/fixtures/captures/001-baseline.json`, `002-room-target-30.json`, `003-manual-room-30.json`, `004-off.json`.
+- New: `tests/test_protocol.py`, `tests/test_api.py`, `tests/fixtures/captures/001-baseline.json`, `002-room-target-30.json`, `003-manual-room-30.json`, `004-off.json`.
 - Modified: `custom_components/terma_moa_blue/api.py`, `const.py`, `climate.py`, `sensor.py`,
   `manifest.json` (version bump), `strings.json` / `translations/en.json` (new sensor names if needed).
 - Docs: `docs/protocol/KTX4_BLE.md`, `docs/STATUS.md`, `docs/LESSONS.md`, `PLAN.md`.
@@ -120,9 +120,11 @@ for 0/5/7). After B the element target in element mode and mode `6` move to `ver
       ruff format + safe autofixes on existing code (unused imports, import order,
       `collections.abc.Callable`). Left for later steps: ruff `BLE001` ×3 (`api.py`, step 3),
       `RUF012` (`climate.py`, step 4) and 26 `ty` diagnostics (all files, steps 3–4).
-- [x] **Step 2:** `protocol.py` + fixtures 001–004 + tests (`just test`: 17 passed). Tests import
-      `protocol` as a top-level module (pytest `pythonpath`, ty `extra-paths`).
-- [ ] **Step 3:** `api.py`: raw bytes + debug hex log, protocol decoders, writes blocked.
+- [x] **Step 2:** `protocol.py` + fixtures 001–004 + tests (`just test`: 17 passed).
+- [x] **Step 3:** `api.py`: raw bytes (`device.raw`) + debug hex log, protocol decoders, writes
+      blocked (`HomeAssistantError`), device typed as `BLEDevice`, blind `except Exception` replaced
+      by `(BleakError, TimeoutError, OSError)`. Dev deps gained HA's bluetooth/usb/hassio
+      requirements so tests import the real package. `tests/test_api.py` (24 tests total).
 - [ ] **Step 4:** `const.py`, `climate.py`, `sensor.py` (modes, raw diagnostic sensors);
       `manifest.json` version `1.1.0`; `ty` fixes in `coordinator.py`, `config_flow.py`,
       `__init__.py` (e.g. `BLEDevice` vs `BluetoothServiceInfoBleak`, `FlowResult`,

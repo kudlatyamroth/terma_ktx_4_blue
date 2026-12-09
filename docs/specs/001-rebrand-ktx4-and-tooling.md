@@ -82,8 +82,7 @@ None (advertised name known: `KTX4 Blue TERMA`).
 
 - [ ] **Step 1:** ~~Tooling~~ moved to SPEC-003 step 1; here only `.gitignore` and the `.idea/` switch to the Python interpreter from `.venv`.
 - [ ] **Step 2:** Rename directory, domain, classes, `device_info` helper, comments to English.
-      Also update the `custom_components/terma_moa_blue` paths in `pyproject.toml`
-      (pytest `pythonpath`, ty `extra-paths`).
+      Also update `custom_components.terma_moa_blue` imports in `tests/`.
 - [ ] **Step 3:** `manifest.json`, `hacs.json`, `strings.json`, `en.json`, new `pl.json`, remove `cs.json`.
 - [ ] **Step 4:** Remove `HA_custom_thermostat_panel/`, `pair_terma.sh`; merge INSTALL / QUICKSTART /
       EXAMPLES into README.

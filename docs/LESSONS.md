@@ -54,7 +54,8 @@ _(empty)_
 - **Importing the integration package in tests pulls in Home Assistant's bluetooth stack (2026-12-09, SPEC-003)**
   - *Symptom:* `from custom_components.terma_moa_blue.protocol import …` failed with `ModuleNotFoundError: aiousbwatcher`.
   - *Root Cause:* importing a submodule runs the package `__init__.py`, which imports `homeassistant.components.bluetooth` → `usb` → optional deps not in the `homeassistant` wheel.
-  - *Rule / Fix:* keep `protocol.py` free of HA and relative imports; tests import it as top-level `protocol` (pytest `pythonpath`, ty `extra-paths` → `custom_components/terma_moa_blue`).
+  - *First attempt (rejected):* importing `protocol` as a top-level module via pytest `pythonpath` + ty `extra-paths`. ty then treated every file in the integration as top-level, and relative imports (`from .const import …`) stopped resolving.
+  - *Rule / Fix:* add the `requirements` of HA's `bluetooth`, `usb` and `hassio` components (`aiousbwatcher`, `serialx`, `habluetooth`, `bluetooth-*`, `dbus-fast`, `aiohasupervisor`) to the dev group. Tests import the real package. If a new HA release breaks the import, the missing module name tells which requirement to add.
 
 - **New ruff defaults are broader than the classic `E`/`F` set (ruff 0.17)**
   - *Symptom:* a plain `[tool.ruff]` config reported `BLE001` (blind `except Exception`) and `RUF012`.

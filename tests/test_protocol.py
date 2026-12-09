@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from protocol import (
+
+from custom_components.terma_moa_blue.protocol import (
     KtxMode,
     TemperaturePair,
     decode_mode,

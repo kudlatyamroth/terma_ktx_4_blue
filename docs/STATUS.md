@@ -5,9 +5,9 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | Spec | Title | Status |
 | :--- | :--- | :--- |
 | — | Harness (AGENTS.md, docs, skills) | ✅ Complete (2026-12-08) |
-| SPEC-001 | Rebrand MOA → KTX 4 + Python tooling | 🔄 In Progress — steps 1–2/6 done (tooling, protocol.py + golden tests) |
+| SPEC-001 | Rebrand MOA → KTX 4 + Python tooling | 🔄 In Progress — steps 1–3/6 done (tooling, protocol.py + golden tests, api.py read-only) |
 | SPEC-002 | ESP32 / ESPHome pairing guide | 📝 Draft, owner answers collected, awaiting approval |
-| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | 🔄 In Progress — steps 1–2/6 done (tooling, protocol.py + golden tests) |
+| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | 🔄 In Progress — steps 1–3/6 done (tooling, protocol.py + golden tests, api.py read-only) |
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
 
 ## Known Facts About the Hardware
