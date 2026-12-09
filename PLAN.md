@@ -122,6 +122,27 @@ usunąć klimat „Room”, jeśli ma dodatkowe tryby — `preset_modes`).
 
 ---
 
+## Cel: wszystko, co potrafi aplikacja BlueLine (decyzja 2026-12-10)
+
+Źródła: `docs/protocol/APP_ANALYSIS.md` (zdekompilowana aplikacja 2.3.8) + instrukcja KTX 4 Blue.
+
+| Funkcja aplikacji | Protokół | W HA | Spec |
+| :--- | :--- | :--- | :--- |
+| Odczyt temperatur, trybu | b1–b3 | climate ×2, sensory | ✅ SPEC-003 |
+| Pełna tabela trybów (timer z wyłączeniem albo powrotem do poprzedniego trybu, antifreeze, błędy E1/E2…) | b3 | tryb, ostrzeżenia o błędach | SPEC-006 |
+| Timer: pozostały czas | b6 | sensor | SPEC-006 |
+| Licznik czasu grzania → energia | b4 + moc znamionowa | sensor energii (Energy dashboard) | SPEC-006 |
+| Zegar grzałki, diagnostyka, klasa urządzenia | b5, b8 | sensory diagnostyczne | SPEC-006 |
+| Włącz/wyłącz, tryb ręczny pokój/grzałka, temperatura | b3 + b1/b2 | climate (HVAC + target), `select` trybu | SPEC-007 (zapisy) |
+| Start/stop timera (1–240 min, pokój/grzałka) | b1/b2 + b3 + b6 | akcja `start_timer`, przycisk stop | SPEC-007 |
+| Reset licznika czasu grzania | b4 ← `00 00 00 00` | przycisk | SPEC-007 |
+| Synchronizacja zegara | b5 | automatycznie przy odczycie | SPEC-007 |
+| Harmonogram tygodniowy (odczyt, zapis), wcześniejszy start | `d973f2e0` + b7 | kalendarz, akcja `set_schedule`, `number` | SPEC-005 |
+| Wybór czujnika (grzałka / pokój / zewnętrzny BLE) | ? (jeszcze nie znalezione w aplikacji) | — | do zbadania |
+
+Kolejność: SPEC-006 (same odczyty, bezpieczne) → SPEC-007 (zapisy) → SPEC-005 (harmonogram)
+→ SPEC-001 (zmiana nazw) → SPEC-004 (stabilność, np. stałe połączenie).
+
 ## Kolejność (2026-12-09)
 
 Po capture 001 robimy najpierw **SPEC-003 (odczyty, tylko do odczytu)**, potem SPEC-001 (rename).

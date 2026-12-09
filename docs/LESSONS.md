@@ -35,6 +35,10 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
   - *Root Cause:* bytes `00 ED 00 F0` decoded as `uint16 LE`; big-endian gives 23.7 / 24.0 °C.
   - *Rule / Fix:* decode `uint16 BE / 10`. Old LE debug logs are lossless — rebuild raw bytes as `value*10` → 2 bytes LE.
 
+- **The official app is a protocol source, but its read code has bugs (2026-12-10)**
+  - *Context:* the BlueLine app reads temperatures as `hi*255 + lo` and rounds to whole degrees, while it writes standard big-endian `value*10`. The gist copied the read bug.
+  - *Rule:* trust the app's **write** encoders and enums; check its **read** decoders against captures. App-source facts get their own status ("app source") in `KTX4_BLE.md`.
+
 ## 3. Home Assistant Integration
 
 - **Debug logging does not need a restart**

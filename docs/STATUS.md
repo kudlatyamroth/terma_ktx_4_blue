@@ -5,10 +5,13 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | Spec | Title | Status |
 | :--- | :--- | :--- |
 | — | Harness (AGENTS.md, docs, skills) | ✅ Complete (2026-12-08) |
-| SPEC-001 | Rebrand MOA → KTX 4 + Python tooling | 🔄 In Progress — steps 1–4/6 done; waiting for owner deploy + capture A |
+| SPEC-001 | Rebrand MOA → KTX 4 (tooling moved to SPEC-003) | 📝 Draft, awaiting approval — after SPEC-003 |
 | SPEC-002 | ESP32 / ESPHome pairing guide | 📝 Draft, owner answers collected, awaiting approval |
-| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | 🔄 In Progress — steps 1–4/6 done; waiting for owner deploy + capture A |
+| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | ✅ Complete (2026-12-10); step 6 ships with the next deploy |
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
+| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | 📝 Draft, awaiting approval |
+| SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (after SPEC-006) |
+| SPEC-005 | Weekly schedule (read / calendar / write) + clock sync | 📝 Draft, awaiting approval |
 
 ## Known Facts About the Hardware
 
@@ -16,7 +19,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 - One-time pairing from an ESP32 (ESPHome `ble_client`, passkey `123456`, MITM) **did** work; see `docs/esphome/ktx4-pairing.yaml`. After pairing the `ble_client` blocks were removed and the HA Terma integration connected.
 - Advertised name `KTX4 Blue TERMA`; pairing mode = hold power 3–5 s (BT LED blinks slowly); only one BLE connection at a time.
 - Owner's proxy: SMLIGHT SLZB-06mg24 with the vendor ESPHome Bluetooth package, ESPHome 2026.11.2.
-- Room temperature and target temperature in HA are wrong with the inherited MOA decoder (exact values: first capture in SPEC-003).
+- Values decoded correctly since v1.1.0 (big-endian / 10, 1-byte mode); see `docs/protocol/KTX4_BLE.md`.
 
 ## Owner Decisions
 
