@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/007-manual-room-heating.md",
+  "reads": {
+    "room": {"hex": "00d7012c", "current": 21.5, "target": 30.0},
+    "element": {"hex": "0161012c", "current": 35.3, "target": 30.0},
+    "mode": {"hex": "05", "mode": "MANUAL_ROOM"}
+  }
+}

@@ -12,7 +12,7 @@ match this file. Every field has a status:
 | Property | Value | Status | Evidence |
 | :--- | :--- | :--- | :--- |
 | Advertised name | `KTX4 Blue TERMA` (match `KTX4` / `KTX 4`) | verified | owner, 2026-12-08 |
-| MAC prefix | ? | unverified | |
+| MAC prefix | `CC:22:37` (Terma OUI; app filters on it) | app source | `APP_ANALYSIS.md` |
 | Pairing | passkey `123456`, MITM encryption, triggered by reading `d97352b1`; pairing mode = hold power 3–5 s (BT LED blinks slowly) | verified | owner, 2026-12-08, `docs/esphome/ktx4-pairing.yaml` |
 | Connections | only **one** BLE connection at a time | verified | owner, 2026-12-08 |
 | Firmware | ? | unverified | |
@@ -24,27 +24,27 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | UUID | Props | Len | Meaning | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `d97352b0-d19e-11e2-9e96-0800200c9a66` | service | — | Terma service (MOA) | unverified |
-| `d97352b1-…` | read/write | 4 | Room temp `[cur_lo, cur_hi, tgt_lo, tgt_hi]` | unverified |
-| `d97352b2-…` | read/write | 4 | Element temp `[cur_lo, cur_hi, tgt_lo, tgt_hi]` | unverified |
-| `d97352b3-…` | read/write | 4 | Mode `[mode, 0, 0, 0]` | unverified |
+| `d97352b1-…` | read (write unverified) | 4 | Room temp `[cur_hi, cur_lo, tgt_hi, tgt_lo]` | verified (length + layout, 001–005) |
+| `d97352b2-…` | read (write unverified) | 4 | Element temp `[cur_hi, cur_lo, tgt_hi, tgt_lo]` | verified (length + layout, 001–005) |
+| `d97352b3-…` | read (write unverified) | **1** | Mode `[mode]` (MOA code assumed 4 bytes) | verified length (005, first direct read) |
 
 ## Field Decoding
 
 | Field | Char | Bytes | Rule | Range | Status | Captures |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Room current | b1 | 0–1 | `uint16 BE / 10` | ? | hypothesis (23.7, 23.7, 23.9, 24.0; app shows whole degrees, needs a thermometer or app decimal) | 001–004 |
-| Room target | b1 | 2–3 | `uint16 BE / 10` (×256: `01 2C` = 30.0, gist ×255 would give 29.9) | 15–29.9 (gist; 30 accepted by app) | **verified** (24.0, 30.0 = app); when off keeps the last target (24.0), the app hides it | 001–004 |
-| Element current | b2 | 0–1 | `uint16 BE / 10` | ? | hypothesis (46.7 → 50.0 → 53.1 while heating, 52.3 after switch-off; no reference) | 001–004 |
-| Element target | b2 | 2–3 | `uint16 BE / 10`; **in room mode mirrors the room target** | 29.9–59.8 (gist) | mirroring verified (001–004, also when off); own value in element mode not yet seen | 001–004 |
-| Mode | b3 | 0 | `0` off, `5` manual room (app: "custom"), `6` manual element, `7` schedule room, `8` schedule element (gist) | | **verified** for `0` (off), `5` (app "custom" = manual room), `7` (schedule room); `6`, `8` from gist, not seen yet | 001–004 |
+| Room current | b1 | 0–1 | `uint16 BE / 10` | ? | **verified** (23.7 ↔ app 24 in 001; 21.3 ↔ app 21 in 006; 21.5 ↔ app 22 in 007; app rounds to whole degrees) | 001–009 |
+| Room target | b1 | 2–3 | `uint16 BE / 10` (×256 confirmed: `01 2C` = 30.0, `01 F4` = 50.0) | **15–30** (app; owner 2026-12-10) | **verified** (24.0, 30.0 = app); when off keeps the last target; **in element modes mirrors the element target** (008) | 001–009 |
+| Element current | b2 | 0–1 | `uint16 BE / 10` | ? | hypothesis (rises while heating, falls when off; 008: 42.9 vs app 45 while heating ~1.5 °C/min, read times not aligned) | 001–009 |
+| Element target | b2 | 2–3 | `uint16 BE / 10`; real setpoint only in element modes; **in room modes mirrors the room target** (element 35.3 > 30.0 in 007) | **30–60** (app; owner 2026-12-10) | **verified** (50.0 = app in 008; mirroring 001–007) | 001–009 |
+| Mode | b3 | 0 (bit 7 masked by the app, meaning unknown) | `0` off, `1`/`2` timer room/heater, `3`/`4` dryer room/heater, `5` manual room ("custom"), `6` manual heater, `7`/`8` schedule room/heater, `9` antifreeze, `16`–`19` errors (`APP_ANALYSIS.md`) | | **verified** for `0`, `5`, `6`, `7`, `8` (captures); the rest: **app source** (owner accepted 2026-12-10) | 001–009 |
 
 ## Writes
 
 | Action | Char | Payload | Status |
 | :--- | :--- | :--- | :--- |
-| Set element target | b2 | `00 00 tgt_lo tgt_hi` (MOA) | unverified |
-| Set room target | b1 | `00 00 tgt_lo tgt_hi` (MOA) | unverified |
-| Mode on / off | b3 | `21 00 00 00` / `20 00 00 00` (MOA) | unverified |
+| Set element target | b2 | `00 00 tgt_hi tgt_lo` (BE, gist; MOA code wrote LE) | unverified |
+| Set room target | b1 | `00 00 tgt_hi tgt_lo` (BE, gist; MOA code wrote LE) | unverified |
+| Set mode | b3 | **1 byte** `0`/`5`/`6`/`7`/`8` (gist: write target, wait 1 s, write mode). MOA `21 00 00 00` / `20 00 00 00` **rejected** (mode is 1 byte, values 0/5/7 seen) | unverified |
 
 ## External Sources & Competing Hypotheses
 
@@ -52,6 +52,7 @@ None of these is verified on our device. Captures decide.
 
 | Source | Says | Notes |
 | :--- | :--- | :--- |
+| **Official BlueLine app 2.3.8** (decompiled locally, `APP_ANALYSIS.md`) | 8 characteristics b1–b8 + data-transfer service; modes 0–9 and errors 16–19; writes temps as `00 00 hi lo` (×256) but reads `hi*255+lo` rounded; mode write = 1 byte; pairing = Android bond with PIN 123456 | the gist's ×255 comes from the app's read code; writes prove ×256 |
 | Inherited MOA code (this repo) | temps `uint16 LE / 10`, `[cur, tgt]`; mode `0x00` / `0x20` off, `0x21` on; mode payload 4 bytes | what HA runs today; room + target values are wrong on KTX 4 |
 | [Gist "Terma KTX 4 to MQTT"](https://gist.github.com/mantasindrasius/338a272f217fad2f3064de68cf5b17a9) (ESP-IDF C, explicitly **KTX4**) | temps `[cur_hi, cur_lo, tgt_hi, tgt_lo]`, `(hi*255 + lo) / 10` (multiplier 255, not 256); write `00 00 v/255 v%255`; mode **1 byte**: `0` off, `5` manual room (app: "custom"), `6` manual element, `7` schedule room, `8` schedule element; on = write target, wait 1 s, write mode; clamps room 15.0–29.9, element 29.9–59.8 | pairing matches ours: MITM, passkey `123456`; auth fail reason `0x50` = wrong PIN |
 | [HA forum thread, post 41](https://community.home-assistant.io/t/terma-blue-line-bluetooth-radiators-and-heating-elements/81325/41) | the `*255` big-endian lambda gave nonsense (3315.1, 1173.1); little-endian `*256` gave plausible 38.6 / 30.2 | AI-suggested fix, user reported "more correct"; author of that ESPHome repo (Andrew-a-g/terma-moa-blue-esphome) says the repo is outdated |
@@ -67,3 +68,11 @@ and whether modes are `0/5/6/7/8` (gist, KTX4) or `0x20/0x21` (MOA code).
 - 2026-12-09: Capture 002 → room target 30.0 = app; ×256 over gist ×255; room target verified; element target mirrors room target in room mode.
 - 2026-12-09: Capture 003 → mode `5` = app "custom" (manual room); mode decoding verified for 5 and 7.
 - 2026-12-09: Capture 004 → mode `0` = off verified; element cools; when off the device keeps reporting the last room target (24.0, owner confirmed).
+- 2026-12-09: Capture 005 (first direct raw read, v1.1.0) → mode characteristic is 1 byte; off-state behavior repeated.
+- 2026-12-09: Capture 006 → off → manual room 30: mode `05` read directly, target 30.0 again, element starts heating; room current 21.3 ↔ app 21 → room current verified.
+- 2026-12-09: Capture 007 → room 21.5 ↔ app 22 (rounding); element 35.3 above mirrored target 30.0.
+- 2026-12-09: Capture 008 → mode `6` = manual element verified; element target 50.0 = app (×256 again); room target mirrors it in element mode; element current 42.9 vs app 45 unresolved.
+- 2026-12-09: Owner: the app limits the setpoint to max 30 °C in room modes and max 60 °C in element modes (min not reported yet).
+- 2026-12-10: Owner: app minimums room 15 °C, heater 30 °C; app timer dialog offers "return to previous program" / "turn off" (= modes 3/4 vs 1/2); app power output setting range 120–1000 W.
+- 2026-12-10: Capture 009 → mode `8` verified; in schedule mode both targets read `00 00` during an off slot (owner confirmed the slot is off; seen once).
+- 2026-12-09: Official app decompiled (`APP_ANALYSIS.md`): full mode table, write sequences, extra characteristics b4–b8, app read uses ×255 + rounding (display bug).

@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/006-manual-room-30-from-off.md",
+  "reads": {
+    "room": {"hex": "00d5012c", "current": 21.3, "target": 30.0},
+    "element": {"hex": "0117012c", "current": 27.9, "target": 30.0},
+    "mode": {"hex": "05", "mode": "MANUAL_ROOM"}
+  }
+}

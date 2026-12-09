@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/005-after-deploy-off.md",
+  "reads": {
+    "room": {"hex": "00d400f0", "current": 21.2, "target": 24.0},
+    "element": {"hex": "010f00f0", "current": 27.1, "target": 24.0},
+    "mode": {"hex": "00", "mode": "OFF"}
+  }
+}

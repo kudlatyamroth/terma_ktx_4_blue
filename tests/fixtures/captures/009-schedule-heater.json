@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/009-schedule-heater.md",
+  "reads": {
+    "room": {"hex": "00d20000", "current": 21.0, "target": 0.0},
+    "element": {"hex": "01010000", "current": 25.7, "target": 0.0},
+    "mode": {"hex": "08", "mode": "SCHEDULE_ELEMENT"}
+  }
+}

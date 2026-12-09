@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/008-manual-element-50.md",
+  "reads": {
+    "room": {"hex": "00db01f4", "current": 21.9, "target": 50.0},
+    "element": {"hex": "01ad01f4", "current": 42.9, "target": 50.0},
+    "mode": {"hex": "06", "mode": "MANUAL_ELEMENT"}
+  }
+}
