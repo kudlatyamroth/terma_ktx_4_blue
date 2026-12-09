@@ -17,7 +17,7 @@ from bleak_retry_connector import establish_connection
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import CHAR_ELEMENT_TEMP, CHAR_MODE, CHAR_ROOM_TEMP
-from .protocol import KtxMode, decode_mode, decode_temperature_pair
+from .protocol import ELEMENT_MODES, ROOM_MODES, KtxMode, decode_mode, decode_temperature_pair
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +83,16 @@ class TermaMoaBlueDevice:
     def target_element_temp(self) -> float | None:
         """Return target element temperature."""
         return self._target_element_temp
+
+    @property
+    def room_setpoint(self) -> float | None:
+        """Room target, only while a room mode is active (b1 mirrors the element target otherwise)."""
+        return self._target_room_temp if self._mode in ROOM_MODES else None
+
+    @property
+    def element_setpoint(self) -> float | None:
+        """Element target, only while an element mode is active (b2 mirrors the room target otherwise)."""
+        return self._target_element_temp if self._mode in ELEMENT_MODES else None
 
     @property
     def mode(self) -> KtxMode | None:

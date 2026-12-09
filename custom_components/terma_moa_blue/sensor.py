@@ -59,16 +59,14 @@ SENSORS: tuple[TermaSensorDescription, ...] = (
     _temperature(
         "current_room_temperature", "Current Room Temperature", lambda d: d.current_room_temp
     ),
-    _temperature(
-        "target_room_temperature", "Target Room Temperature", lambda d: d.target_room_temp
-    ),
+    _temperature("target_room_temperature", "Target Room Temperature", lambda d: d.room_setpoint),
     _temperature(
         "current_element_temperature",
         "Current Element Temperature",
         lambda d: d.current_element_temp,
     ),
     _temperature(
-        "target_element_temperature", "Target Element Temperature", lambda d: d.target_element_temp
+        "target_element_temperature", "Target Element Temperature", lambda d: d.element_setpoint
     ),
     TermaSensorDescription(
         key="operating_mode", name="Operating Mode", icon="mdi:cog", value_fn=_mode_value

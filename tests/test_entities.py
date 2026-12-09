@@ -19,6 +19,8 @@ CAPTURES = {
     "002-schedule-room": ("00ed012c", "01f4012c", "07"),
     "003-manual-room": ("00ef012c", "0213012c", "05"),
     "004-off": ("00f000f0", "020b00f0", "00"),
+    "007-manual-room-heating": ("00d7012c", "0161012c", "05"),
+    "008-manual-element": ("00db01f4", "01ad01f4", "06"),
 }
 
 
@@ -74,3 +76,31 @@ def test_unknown_mode_sensor_shows_raw_value() -> None:
     device._decode(device.raw["room"], device.raw["element"], device.raw["mode"])
     mode_sensor = next(d for d in SENSORS if d.key == "operating_mode")
     assert TermaMoaBlueSensor(coordinator, mode_sensor).native_value == "unknown_33"
+
+
+@pytest.mark.parametrize(
+    ("capture", "room_target", "element_target"),
+    [
+        ("007-manual-room-heating", 30.0, None),  # b2 target 30.0 is only a mirror
+        ("008-manual-element", None, 50.0),  # b1 target 50.0 is only a mirror
+        ("004-off", None, None),  # device keeps 24.0, but nothing is active
+    ],
+)
+def test_target_only_for_active_mode(
+    capture: str, room_target: float | None, element_target: float | None
+) -> None:
+    coordinator = _coordinator(capture)
+    room = TermaMoaBlueClimate(coordinator, use_room_temp=True)
+    element = TermaMoaBlueClimate(coordinator, use_room_temp=False)
+    assert room.native_target_temperature == room_target
+    assert element.native_target_temperature == element_target
+    values = _sensor_values(capture)
+    assert values["target_room_temperature"] == room_target
+    assert values["target_element_temperature"] == element_target
+
+
+def test_element_climate_heats_in_element_mode() -> None:
+    element = TermaMoaBlueClimate(_coordinator("008-manual-element"), use_room_temp=False)
+    assert element.hvac_mode is HVACMode.HEAT
+    assert element.native_current_temperature == 42.9
+    assert element.hvac_action is HVACAction.HEATING

@@ -65,13 +65,13 @@ class TermaMoaBlueClimate(TermaEntity, ClimateEntity):
         if self._use_room_temp:
             current, target, own_modes = (
                 device.current_room_temp,
-                device.target_room_temp,
+                device.room_setpoint,
                 ROOM_MODES,
             )
         else:
             current, target, own_modes = (
                 device.current_element_temp,
-                device.target_element_temp,
+                device.element_setpoint,
                 ELEMENT_MODES,
             )
         mode = device.mode

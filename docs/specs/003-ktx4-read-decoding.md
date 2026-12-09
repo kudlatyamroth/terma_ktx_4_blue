@@ -1,6 +1,6 @@
 # SPEC-003: KTX 4 read decoding + raw diagnostics (read-only)
 
-- **Status:** In Progress (approved 2026-12-09)
+- **Status:** Complete (2026-12-10) — step 6 code is tested but not yet deployed; it ships with the next deploy
 - **Date Created:** 2026-12-09
 - **Area:** Integration code, Protocol, Tooling
 - **Related:** `PLAN.md` stage 3, `docs/protocol/KTX4_BLE.md`, capture 001
@@ -132,14 +132,30 @@ for 0/5/7). After B the element target in element mode and mode `6` move to `ver
       `ConfigFlowResult` + `probatio` (HA dropped voluptuous typing) and name match incl. `KTX4`,
       `manifest.json` `1.1.0`, `hacs.json` minimum HA `2026.12.0`. `tests/test_entities.py`;
       `just py-check` fully clean, 30 tests.
-- [ ] **Step 5:** Owner deploys, capture A → update `KTX4_BLE.md`.
+- [x] **Step 5:** Owner deploys, capture A → update `KTX4_BLE.md`. Done: capture 005 (heater off,
+      mode payload is 1 byte). Log check: no warnings/errors after restart (owner, 2026-12-09).
       Also check the HA log after restart: no warnings from `custom_components.terma_moa_blue`
       (1.0.21 logged deprecated `_attr_temperature_unit` / `current_temperature` /
       `target_temperature`, fixed in step 4).
-- [ ] **Step 6:** Capture B → statuses, LESSONS + STATUS update.
+- [x] **Step 6 (amended + approved 2026-12-09):** captures 006–008 showed that b1 and b2 both
+      report the **one active setpoint** (the other characteristic just mirrors it). Entities:
+      - Room climate / "Target Room Temperature": target only in room modes (`5`, `7`), else `None`.
+      - Element climate / "Target Element Temperature": target only in element modes (`6`, `8`), else `None`.
+      - Off (`0`): `None` on both (the device still reports the last setpoint, but the app hides
+        it and it is not active).
+      - Raw sensors stay unchanged (full bytes).
+      Implemented via `device.room_setpoint` / `device.element_setpoint`; tests from 004, 007, 008
+      (46 tests). Mode `8` confirmed from the official app source instead of a capture (owner
+      decision 2026-12-10, `APP_ANALYSIS.md`); element current stays `hypothesis`.
 
 ## 8. Retro
 
-- **Obstacles:**
-- **Root cause & solution:**
-- **Entries added to `docs/LESSONS.md`:**
+- **Obstacles:** the inherited MOA decoder was wrong in byte order, mode values and mode length;
+  HA 2026.12 changed the climate/config-flow APIs; importing the package in tests needed HA's
+  bluetooth/usb/hassio requirements; b1 and b2 targets mirror each other depending on the mode.
+- **Root cause & solution:** rebuilt raw bytes from the old LE logs (lossless) → 4 captures before
+  any code change; pure `protocol.py` + fixtures per capture; raw diagnostic sensors so later
+  captures needed no restart; app decompilation confirmed ×256 (app writes) and the mode table.
+- **Entries added to `docs/LESSONS.md`:** big-endian temps, debug logging without restart, phone vs
+  HA single connection, HA 2026.12 `native_*` / `probatio` / frozen descriptions, RUF012 vs ty,
+  test imports, Python version in `pyproject.toml`.
