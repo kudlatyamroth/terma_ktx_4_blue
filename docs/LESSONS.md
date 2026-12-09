@@ -30,7 +30,18 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
   - *Root Cause:* the decoder assumes the MOA layout (`<H` / 10, modes `0x20/0x21`); KTX 4 differs in a way not yet measured.
   - *Rule / Fix:* trust only fields marked `verified` in `docs/protocol/KTX4_BLE.md`; follow the capture loop in the `ble-protocol-decoding` skill.
 
+- **KTX 4 temperatures are big-endian; MOA code read them little-endian (2026-12-09, capture 001)**
+  - *Symptom:* HA showed 6067.2 °C / 6144.0 °C for a room set to 24 °C.
+  - *Root Cause:* bytes `00 ED 00 F0` decoded as `uint16 LE`; big-endian gives 23.7 / 24.0 °C.
+  - *Rule / Fix:* decode `uint16 BE / 10`. Old LE debug logs are lossless — rebuild raw bytes as `value*10` → 2 bytes LE.
+
 ## 3. Home Assistant Integration
+
+- **Debug logging does not need a restart**
+  - *Rule:* Settings → Devices & services → integration → ⋮ → Enable debug logging, or action `logger.set_level`.
+
+- **While HA is connected, the BlueLine phone app cannot connect**
+  - *Rule:* for captures that need the app, temporarily disable the integration entry (no restart), then re-enable it.
 
 _(empty)_
 
