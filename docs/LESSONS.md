@@ -47,4 +47,10 @@ _(empty)_
 
 ## 4. Tooling
 
-_(empty)_
+- **Python version: one source in `pyproject.toml` (owner decision 2026-12-09, SPEC-003)**
+  - *Context:* `uv sync` may build `.venv` on any installed Python satisfying `requires-python = ">=3.14.2"` (e.g. 3.15).
+  - *Rule:* no `.python-version`. Compatibility with HA's minimum is kept by `[tool.ruff] target-version = "py314"` and `[tool.ty.environment] python-version = "3.14"`; bump all three together when HA raises its minimum.
+
+- **New ruff defaults are broader than the classic `E`/`F` set (ruff 0.17)**
+  - *Symptom:* a plain `[tool.ruff]` config reported `BLE001` (blind `except Exception`) and `RUF012`.
+  - *Rule / Fix:* treat them as real findings; fix in the file's own spec step instead of disabling rules.

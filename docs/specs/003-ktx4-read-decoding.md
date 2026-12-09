@@ -1,6 +1,6 @@
 # SPEC-003: KTX 4 read decoding + raw diagnostics (read-only)
 
-- **Status:** Draft
+- **Status:** In Progress (approved 2026-12-09)
 - **Date Created:** 2026-12-09
 - **Area:** Integration code, Protocol, Tooling
 - **Related:** `PLAN.md` stage 3, `docs/protocol/KTX4_BLE.md`, capture 001
@@ -116,12 +116,16 @@ for 0/5/7). After B the element target in element mode and mode `6` move to `ver
 
 ## 7. Step-by-Step Checklist
 
-- [ ] **Step 1:** Tooling (`pyproject.toml`, `justfile`); `just py-check` on existing code as a
-      formatting-only commit.
+- [x] **Step 1:** Tooling (`pyproject.toml` with `requires-python >=3.14.2`, `justfile`, `uv.lock`);
+      ruff format + safe autofixes on existing code (unused imports, import order,
+      `collections.abc.Callable`). Left for later steps: ruff `BLE001` ×3 (`api.py`, step 3),
+      `RUF012` (`climate.py`, step 4) and 26 `ty` diagnostics (all files, steps 3–4).
 - [ ] **Step 2:** `protocol.py` + fixtures + tests (`just test` green).
 - [ ] **Step 3:** `api.py`: raw bytes + debug hex log, protocol decoders, writes blocked.
 - [ ] **Step 4:** `const.py`, `climate.py`, `sensor.py` (modes, raw diagnostic sensors);
-      `manifest.json` version `1.1.0`.
+      `manifest.json` version `1.1.0`; `ty` fixes in `coordinator.py`, `config_flow.py`,
+      `__init__.py` (e.g. `BLEDevice` vs `BluetoothServiceInfoBleak`, `FlowResult`,
+      HA's form schema type) so `just py-check` is fully clean.
 - [ ] **Step 5:** Owner deploys, capture A → update `KTX4_BLE.md`.
 - [ ] **Step 6:** Capture B → statuses, LESSONS + STATUS update.
 
