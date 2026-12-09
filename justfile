@@ -1,5 +1,10 @@
 # Terma KTX 4 Blue — project recipes. Python target comes from pyproject.toml.
 
+# Local settings (HA_SSH, HA_SSH_PORT, HA_CONFIG_DIR) live in .env, which git ignores. See .env.example.
+set dotenv-load
+
+integration := "terma_moa_blue"
+
 default:
     @just --list
 
@@ -25,3 +30,22 @@ py-check MODE="fix":
 # Run the test suite.
 test *ARGS:
     uv run --quiet pytest {{ARGS}}
+
+# Copy the integration to Home Assistant over SSH and restart HA core (`just deploy norestart` skips the restart).
+deploy RESTART="restart":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${HA_SSH:?set HA_SSH=user@host in .env (see .env.example)}"
+    ssh_opts=(${HA_SSH_PORT:+-p "$HA_SSH_PORT"})
+    cfg="${HA_CONFIG_DIR:-/config}"
+    dir="$cfg/custom_components"
+    echo "Deploying {{integration}} to $HA_SSH:$dir"
+    tar -C custom_components --exclude=__pycache__ -cf - {{integration}} \
+      | ssh "${ssh_opts[@]}" "$HA_SSH" "set -e; mkdir -p '$dir'; rm -rf '$dir/{{integration}}'; \
+          tar -C '$dir' -xf -; grep '\"version\"' '$dir/{{integration}}/manifest.json'"
+    if [[ "{{RESTART}}" == "restart" ]]; then
+        echo "Restarting Home Assistant core..."
+        ssh "${ssh_opts[@]}" "$HA_SSH" "ha core restart"
+    else
+        echo "Skipped restart."
+    fi
