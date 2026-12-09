@@ -1,10 +1,11 @@
 """API for Terma MOA Blue integration - temporary connections with manual retry."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
 import struct
-from typing import Callable
+from collections.abc import Callable
 
 from bleak import BleakClient
 from bleak.exc import BleakError
@@ -38,7 +39,7 @@ class TermaMoaBlueDevice:
         self._ble_device = ble_device
         self.address = ble_device.address
         self._lock = asyncio.Lock()
-        
+
         # Cached state
         self._current_room_temp: float | None = None
         self._target_room_temp: float | None = None
@@ -76,18 +77,16 @@ class TermaMoaBlueDevice:
         """Return current operating mode."""
         return self._mode
 
-    async def _execute_with_connection(
-        self, operation: Callable[[BleakClient], None]
-    ) -> None:
+    async def _execute_with_connection(self, operation: Callable[[BleakClient], None]) -> None:
         """Execute an operation with a temporary BLE connection and retry logic.
-        
-        Uses GLOBAL BT_SERIAL_LOCK (not instance self._lock) to prevent concurrent 
+
+        Uses GLOBAL BT_SERIAL_LOCK (not instance self._lock) to prevent concurrent
         connections from multiple devices overwhelming the Bluetooth adapter.
         """
         async with BT_SERIAL_LOCK:  # ← GLOBÁLNÍ zámek místo self._lock!
             _LOGGER.debug("Acquired global BT lock for %s", self.address)
             last_error = None
-            
+
             for attempt in range(MAX_CONNECT_ATTEMPTS):
                 client = None
                 try:
@@ -97,7 +96,7 @@ class TermaMoaBlueDevice:
                         MAX_CONNECT_ATTEMPTS,
                         self.address,
                     )
-                    
+
                     # Use bleak-retry-connector for reliable connection
                     client = await establish_connection(
                         BleakClient,
@@ -106,7 +105,7 @@ class TermaMoaBlueDevice:
                         max_attempts=1,  # We handle retries ourselves
                         timeout=CONNECTION_TIMEOUT,
                     )
-                    
+
                     # Try to pair if not already paired
                     try:
                         await client.pair()
@@ -114,18 +113,18 @@ class TermaMoaBlueDevice:
                     except Exception as pair_err:
                         # Pairing might fail if already paired - that's OK
                         _LOGGER.debug("Pairing skipped for %s: %s", self.address, pair_err)
-                    
+
                     if not client.is_connected:
                         raise BleakError("Failed to establish connection")
-                    
+
                     _LOGGER.debug("Connected to %s, executing operation", self.address)
-                    
+
                     # Execute the operation
                     await operation(client)
-                    
+
                     _LOGGER.debug("Operation completed successfully")
                     return  # Success!
-                    
+
                 except BleakError as err:
                     last_error = err
                     _LOGGER.warning(
@@ -167,14 +166,12 @@ class TermaMoaBlueDevice:
                                 self.address,
                                 disconnect_err,
                             )
-                
+
                 # Wait before retry (except on last attempt)
                 if attempt < MAX_CONNECT_ATTEMPTS - 1:
-                    _LOGGER.debug(
-                        "Waiting %.1f seconds before retry...", RETRY_DELAY
-                    )
+                    _LOGGER.debug("Waiting %.1f seconds before retry...", RETRY_DELAY)
                     await asyncio.sleep(RETRY_DELAY)
-            
+
             # All attempts failed
             error_msg = f"Failed to communicate with device after {MAX_CONNECT_ATTEMPTS} attempts"
             if last_error:
@@ -184,6 +181,7 @@ class TermaMoaBlueDevice:
 
     async def update(self) -> None:
         """Update device state by reading characteristics."""
+
         async def read_state(client: BleakClient) -> None:
             # Read room temperature
             room_temp_data = await client.read_gatt_char(CHAR_ROOM_TEMP)
@@ -218,16 +216,17 @@ class TermaMoaBlueDevice:
 
     async def set_room_temperature(self, temperature: float) -> None:
         """Set target room temperature."""
+
         async def write_temp(client: BleakClient) -> None:
             temp_value = int(temperature * 10)
-            
+
             # Mobile app ALWAYS sends [0x00, 0x00, target_low, target_high]
             new_data = bytes([0x00, 0x00]) + struct.pack("<H", temp_value)
             await client.write_gatt_char(CHAR_ROOM_TEMP, new_data)
-            
+
             # Small delay after write to ensure it's processed
             await asyncio.sleep(0.1)
-            
+
             self._target_room_temp = temperature
             _LOGGER.info("Set room temperature to %.1f°C", temperature)
 
@@ -235,26 +234,32 @@ class TermaMoaBlueDevice:
 
     async def set_element_temperature(self, temperature: float) -> None:
         """Set target element temperature."""
+
         async def write_temp(client: BleakClient) -> None:
             temp_value = int(temperature * 10)
-            
+
             # Mobile app ALWAYS sends [0x00, 0x00, target_low, target_high]
             # NOT [current_low, current_high, target_low, target_high]
             new_data = bytes([0x00, 0x00]) + struct.pack("<H", temp_value)
-            
-            _LOGGER.info("Writing element temp %.1f°C: %s (hex: %s)", 
-                        temperature, [b for b in new_data], new_data.hex())
-            
+
+            _LOGGER.info(
+                "Writing element temp %.1f°C: %s (hex: %s)",
+                temperature,
+                [b for b in new_data],
+                new_data.hex(),
+            )
+
             await client.write_gatt_char(CHAR_ELEMENT_TEMP, new_data)
-            
+
             # Small delay after write
             await asyncio.sleep(0.1)
-            
+
             # Read back to verify
             verify_data = await client.read_gatt_char(CHAR_ELEMENT_TEMP)
-            _LOGGER.info("Verify element temp: %s (hex: %s)", 
-                        [b for b in verify_data], verify_data.hex())
-            
+            _LOGGER.info(
+                "Verify element temp: %s (hex: %s)", [b for b in verify_data], verify_data.hex()
+            )
+
             self._target_element_temp = temperature
             _LOGGER.info("Set element temperature to %.1f°C", temperature)
 
@@ -262,6 +267,7 @@ class TermaMoaBlueDevice:
 
     async def set_mode(self, mode: OperatingMode) -> None:
         """Set operating mode."""
+
         async def write_mode(client: BleakClient) -> None:
             # Mode is 4 bytes: [mode, 0x00, 0x00, 0x00]
             mode_data = bytes([mode.value, 0x00, 0x00, 0x00])

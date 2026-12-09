@@ -1,4 +1,5 @@
 """Constants for the Terma MOA Blue integration."""
+
 from enum import IntEnum
 
 DOMAIN = "terma_moa_blue"
@@ -27,8 +28,8 @@ class OperatingMode(IntEnum):
 
     OFF_MANUAL = 0x00  # 0 - turned off manually on device
     OFF = 0x20  # 32 - turned off via app/HA
-    ON = 0x21   # 33 - turned on/heating
-    
+    ON = 0x21  # 33 - turned on/heating
+
     # Legacy values (possibly unused)
     MANUAL = 1
     ROOM_TEMP_MANUAL = 5

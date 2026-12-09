@@ -1,4 +1,5 @@
 """Climate platform for Terma MOA Blue."""
+
 from __future__ import annotations
 
 import logging
@@ -55,9 +56,7 @@ class TermaMoaBlueClimate(CoordinatorEntity[TermaMoaBlueCoordinator], ClimateEnt
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
     _attr_has_entity_name = True
 
-    def __init__(
-        self, coordinator: TermaMoaBlueCoordinator, use_room_temp: bool
-    ) -> None:
+    def __init__(self, coordinator: TermaMoaBlueCoordinator, use_room_temp: bool) -> None:
         """Initialize the climate entity."""
         super().__init__(coordinator)
         self._use_room_temp = use_room_temp
@@ -105,7 +104,7 @@ class TermaMoaBlueClimate(CoordinatorEntity[TermaMoaBlueCoordinator], ClimateEnt
         # Ale zařízení může vracet i 0x00 (vypnuto manuálně)
         if mode in (OperatingMode.OFF, OperatingMode.OFF_MANUAL):  # 0x20 nebo 0x00
             return HVACMode.OFF
-        
+
         if mode == OperatingMode.ON:  # 0x21 (33)
             return HVACMode.HEAT
 

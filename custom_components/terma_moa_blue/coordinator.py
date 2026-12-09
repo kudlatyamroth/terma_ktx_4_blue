@@ -1,12 +1,12 @@
 """Data update coordinator for Terma MOA Blue."""
+
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
 import random
+from datetime import timedelta
 
 from bleak.backends.device import BLEDevice
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -24,7 +24,7 @@ class TermaMoaBlueCoordinator(DataUpdateCoordinator[None]):
         # Add 0-60s random jitter to interval to prevent update cycles from synchronizing
         jitter = random.randint(0, 60)
         interval_with_jitter = UPDATE_INTERVAL + jitter
-        
+
         _LOGGER.debug(
             "Initializing coordinator for %s with interval %ds (base %ds + jitter %ds)",
             ble_device.address,
@@ -32,7 +32,7 @@ class TermaMoaBlueCoordinator(DataUpdateCoordinator[None]):
             UPDATE_INTERVAL,
             jitter,
         )
-        
+
         super().__init__(
             hass,
             _LOGGER,
@@ -51,4 +51,3 @@ class TermaMoaBlueCoordinator(DataUpdateCoordinator[None]):
     async def async_shutdown(self) -> None:
         """Shutdown the coordinator."""
         # No persistent connection to close
-        pass

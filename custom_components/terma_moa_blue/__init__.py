@@ -1,8 +1,8 @@
 """Terma MOA Blue integration for Home Assistant."""
+
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
@@ -23,13 +23,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Terma MOA Blue from a config entry."""
     address = entry.data["address"]
 
-    ble_device = bluetooth.async_ble_device_from_address(
-        hass, address.upper(), connectable=True
-    )
+    ble_device = bluetooth.async_ble_device_from_address(hass, address.upper(), connectable=True)
     if not ble_device:
-        raise ConfigEntryNotReady(
-            f"Could not find Terma MOA Blue device with address {address}"
-        )
+        raise ConfigEntryNotReady(f"Could not find Terma MOA Blue device with address {address}")
 
     coordinator = TermaMoaBlueCoordinator(hass, ble_device)
 

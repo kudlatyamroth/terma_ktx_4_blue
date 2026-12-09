@@ -1,9 +1,10 @@
 """Sensor platform for Terma MOA Blue."""
+
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-import logging
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -17,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, OperatingMode
+from .const import DOMAIN
 from .coordinator import TermaMoaBlueCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,9 +81,7 @@ async def async_setup_entry(
     """Set up Terma MOA Blue sensor entities."""
     coordinator: TermaMoaBlueCoordinator = hass.data[DOMAIN][entry.entry_id]
 
-    async_add_entities(
-        TermaMoaBlueSensor(coordinator, description) for description in SENSORS
-    )
+    async_add_entities(TermaMoaBlueSensor(coordinator, description) for description in SENSORS)
 
 
 class TermaMoaBlueSensor(CoordinatorEntity[TermaMoaBlueCoordinator], SensorEntity):
