@@ -1,0 +1,76 @@
+"""Entity attribute mapping from decoded device state (no Home Assistant instance needed)."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+from bleak.backends.device import BLEDevice
+from homeassistant.components.climate import HVACAction, HVACMode
+
+from custom_components.terma_moa_blue.api import TermaMoaBlueDevice
+from custom_components.terma_moa_blue.climate import TermaMoaBlueClimate
+from custom_components.terma_moa_blue.coordinator import TermaMoaBlueCoordinator
+from custom_components.terma_moa_blue.sensor import SENSORS, TermaMoaBlueSensor
+
+CAPTURES = {
+    # capture: (room hex, element hex, mode hex)
+    "002-schedule-room": ("00ed012c", "01f4012c", "07"),
+    "003-manual-room": ("00ef012c", "0213012c", "05"),
+    "004-off": ("00f000f0", "020b00f0", "00"),
+}
+
+
+def _coordinator(capture: str) -> TermaMoaBlueCoordinator:
+    device = TermaMoaBlueDevice(BLEDevice("AA:BB:CC:DD:EE:FF", "KTX4 Blue TERMA", None))
+    room, element, mode = (bytes.fromhex(h) for h in CAPTURES[capture])
+    device.raw = {"room": room, "element": element, "mode": mode}
+    device._decode(room, element, mode)
+    return cast(TermaMoaBlueCoordinator, SimpleNamespace(device=device))
+
+
+def _sensor_values(capture: str) -> dict[str, object]:
+    coordinator = _coordinator(capture)
+    return {d.key: TermaMoaBlueSensor(coordinator, d).native_value for d in SENSORS}
+
+
+@pytest.mark.parametrize(
+    ("capture", "room_mode", "element_mode"),
+    [
+        ("002-schedule-room", HVACMode.HEAT, HVACMode.OFF),
+        ("003-manual-room", HVACMode.HEAT, HVACMode.OFF),
+        ("004-off", HVACMode.OFF, HVACMode.OFF),
+    ],
+)
+def test_climate_hvac_mode(capture: str, room_mode: HVACMode, element_mode: HVACMode) -> None:
+    coordinator = _coordinator(capture)
+    assert TermaMoaBlueClimate(coordinator, use_room_temp=True).hvac_mode is room_mode
+    assert TermaMoaBlueClimate(coordinator, use_room_temp=False).hvac_mode is element_mode
+
+
+def test_room_climate_values_capture_003() -> None:
+    climate = TermaMoaBlueClimate(_coordinator("003-manual-room"), use_room_temp=True)
+    assert climate.native_current_temperature == 23.9
+    assert climate.native_target_temperature == 30.0
+    assert climate.hvac_action is HVACAction.HEATING
+    assert climate.extra_state_attributes == {"ktx_mode": "manual_room"}
+
+
+def test_sensors_capture_004_off() -> None:
+    values = _sensor_values("004-off")
+    assert values["operating_mode"] == "off"  # mode 0 must not be treated as "no value"
+    assert values["current_room_temperature"] == 24.0
+    assert values["current_element_temperature"] == 52.3
+    assert values["raw_room"] == "00 f0 00 f0"
+    assert values["raw_element"] == "02 0b 00 f0"
+    assert values["raw_mode"] == "00"
+
+
+def test_unknown_mode_sensor_shows_raw_value() -> None:
+    coordinator = _coordinator("004-off")
+    device = coordinator.device
+    device.raw["mode"] = bytes([0x21, 0, 0, 0])
+    device._decode(device.raw["room"], device.raw["element"], device.raw["mode"])
+    mode_sensor = next(d for d in SENSORS if d.key == "operating_mode")
+    assert TermaMoaBlueSensor(coordinator, mode_sensor).native_value == "unknown_33"

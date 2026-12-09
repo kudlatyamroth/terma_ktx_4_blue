@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN
+from .const import DOMAIN, MANUFACTURER, MODEL
 from .coordinator import TermaMoaBlueCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,10 +43,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, address)},
         name=entry.title,
-        manufacturer="Terma",
-        model="MOA Blue",
-        hw_version="1.0",
-        configuration_url="https://en.termaheat.com/moa-blue-intelligent-electric-radiators",
+        manufacturer=MANUFACTURER,
+        model=MODEL,
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

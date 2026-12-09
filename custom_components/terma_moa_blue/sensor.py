@@ -1,8 +1,7 @@
-"""Sensor platform for Terma MOA Blue."""
+"""Sensor platform for the Terma KTX 4 Blue: temperatures, mode and raw diagnostics."""
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -13,62 +12,88 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import RAW_ELEMENT, RAW_MODE, RAW_ROOM, TermaMoaBlueDevice
 from .const import DOMAIN
 from .coordinator import TermaMoaBlueCoordinator
-
-_LOGGER = logging.getLogger(__name__)
-
-
-@dataclass
-class TermaMoaBlueSensorEntityDescription(SensorEntityDescription):
-    """Describes Terma MOA Blue sensor entity."""
-
-    value_fn: Callable[[TermaMoaBlueCoordinator], float | str | None] = None
+from .entity import TermaEntity
 
 
-SENSORS: tuple[TermaMoaBlueSensorEntityDescription, ...] = (
-    TermaMoaBlueSensorEntityDescription(
-        key="current_room_temperature",
-        name="Current Room Temperature",
+@dataclass(frozen=True, kw_only=True)
+class TermaSensorDescription(SensorEntityDescription):
+    """Sensor description with a value getter on the device."""
+
+    value_fn: Callable[[TermaMoaBlueDevice], float | str | None]
+
+
+def _mode_value(device: TermaMoaBlueDevice) -> str | None:
+    if device.mode is not None:
+        return device.mode.name.lower()
+    raw = device.raw.get(RAW_MODE)
+    return f"unknown_{raw[0]}" if raw else None
+
+
+def _raw_value(key: str) -> Callable[[TermaMoaBlueDevice], str | None]:
+    def get(device: TermaMoaBlueDevice) -> str | None:
+        raw = device.raw.get(key)
+        return raw.hex(" ") if raw is not None else None
+
+    return get
+
+
+def _temperature(key: str, name: str, fn: Callable[[TermaMoaBlueDevice], float | None]):
+    return TermaSensorDescription(
+        key=key,
+        name=name,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        value_fn=lambda coord: coord.device.current_room_temp,
+        value_fn=fn,
+    )
+
+
+SENSORS: tuple[TermaSensorDescription, ...] = (
+    _temperature(
+        "current_room_temperature", "Current Room Temperature", lambda d: d.current_room_temp
     ),
-    TermaMoaBlueSensorEntityDescription(
-        key="target_room_temperature",
-        name="Target Room Temperature",
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        value_fn=lambda coord: coord.device.target_room_temp,
+    _temperature(
+        "target_room_temperature", "Target Room Temperature", lambda d: d.target_room_temp
     ),
-    TermaMoaBlueSensorEntityDescription(
-        key="current_element_temperature",
-        name="Current Element Temperature",
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        value_fn=lambda coord: coord.device.current_element_temp,
+    _temperature(
+        "current_element_temperature",
+        "Current Element Temperature",
+        lambda d: d.current_element_temp,
     ),
-    TermaMoaBlueSensorEntityDescription(
-        key="target_element_temperature",
-        name="Target Element Temperature",
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        value_fn=lambda coord: coord.device.target_element_temp,
+    _temperature(
+        "target_element_temperature", "Target Element Temperature", lambda d: d.target_element_temp
     ),
-    TermaMoaBlueSensorEntityDescription(
-        key="operating_mode",
-        name="Operating Mode",
-        icon="mdi:cog",
-        value_fn=lambda coord: coord.device.mode.name if coord.device.mode else None,
+    TermaSensorDescription(
+        key="operating_mode", name="Operating Mode", icon="mdi:cog", value_fn=_mode_value
+    ),
+    # Raw payloads for captures (docs/protocol/captures/), hex with spaces.
+    TermaSensorDescription(
+        key="raw_room",
+        name="Raw Room Payload",
+        icon="mdi:hexadecimal",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_raw_value(RAW_ROOM),
+    ),
+    TermaSensorDescription(
+        key="raw_element",
+        name="Raw Element Payload",
+        icon="mdi:hexadecimal",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_raw_value(RAW_ELEMENT),
+    ),
+    TermaSensorDescription(
+        key="raw_mode",
+        name="Raw Mode Payload",
+        icon="mdi:hexadecimal",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_raw_value(RAW_MODE),
     ),
 )
 
@@ -78,36 +103,22 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Terma MOA Blue sensor entities."""
+    """Set up sensor entities."""
     coordinator: TermaMoaBlueCoordinator = hass.data[DOMAIN][entry.entry_id]
-
     async_add_entities(TermaMoaBlueSensor(coordinator, description) for description in SENSORS)
 
 
-class TermaMoaBlueSensor(CoordinatorEntity[TermaMoaBlueCoordinator], SensorEntity):
-    """Representation of a Terma MOA Blue sensor."""
-
-    entity_description: TermaMoaBlueSensorEntityDescription
-    _attr_has_entity_name = True
+class TermaMoaBlueSensor(TermaEntity, SensorEntity):
+    """Sensor reading one value from the device."""
 
     def __init__(
-        self,
-        coordinator: TermaMoaBlueCoordinator,
-        description: TermaMoaBlueSensorEntityDescription,
+        self, coordinator: TermaMoaBlueCoordinator, description: TermaSensorDescription
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
+        self._value_fn = description.value_fn
+        self._update_attrs()
 
-        self._attr_unique_id = f"{coordinator.device.address}_{description.key}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.device.address)},
-            "name": coordinator.device.name,
-            "manufacturer": "Terma",
-            "model": "MOA Blue",
-        }
-
-    @property
-    def native_value(self) -> float | str | None:
-        """Return the state of the sensor."""
-        return self.entity_description.value_fn(self.coordinator)
+    def _update_attrs(self) -> None:
+        self._attr_native_value = self._value_fn(self.coordinator.device)

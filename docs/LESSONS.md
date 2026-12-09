@@ -45,6 +45,21 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
 
 _(empty)_
 
+- **HA 2026.12 entity API: `current_temperature` / `target_temperature` are `Final` (2026-12-09, SPEC-003)**
+  - *Symptom:* ty: "Cannot override `ClimateEntity.current_temperature`", also `_attr_temperature_unit`; property overrides of `hvac_mode`, `native_value` flagged as invalid.
+  - *Root Cause:* HA moved climate to `native_*` attributes (old names deprecated until 2027.11) and its base properties are `cached_property`.
+  - *Rule / Fix:* never override entity properties; set `_attr_native_*`, `_attr_hvac_mode`, `_attr_native_value` in `_update_attrs()` called from `__init__` and `_handle_coordinator_update` (`entity.py` → `TermaEntity`).
+
+- **HA config flows use `probatio`, not `voluptuous` (HA 2026.12)**
+  - *Rule / Fix:* `probatio.Schema` / `Required` / `In`, return type `ConfigFlowResult`. Minimum HA in `hacs.json` is `2026.12.0`.
+
+- **Entity description subclasses must be `@dataclass(frozen=True, kw_only=True)`**
+  - *Rule / Fix:* HA's `EntityDescription` is frozen; required fields (e.g. `value_fn`) need `kw_only=True`.
+
+- **ruff `RUF012` vs ty on `_attr_hvac_modes`**
+  - *Symptom:* ruff wants `ClassVar` for a mutable class attribute, ty rejects `ClassVar` overriding HA's instance attribute.
+  - *Rule / Fix:* assign mutable `_attr_*` lists in `__init__`.
+
 ## 4. Tooling
 
 - **Python version: one source in `pyproject.toml` (owner decision 2026-12-09, SPEC-003)**

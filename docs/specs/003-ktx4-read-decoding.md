@@ -125,11 +125,17 @@ for 0/5/7). After B the element target in element mode and mode `6` move to `ver
       blocked (`HomeAssistantError`), device typed as `BLEDevice`, blind `except Exception` replaced
       by `(BleakError, TimeoutError, OSError)`. Dev deps gained HA's bluetooth/usb/hassio
       requirements so tests import the real package. `tests/test_api.py` (24 tests total).
-- [ ] **Step 4:** `const.py`, `climate.py`, `sensor.py` (modes, raw diagnostic sensors);
-      `manifest.json` version `1.1.0`; `ty` fixes in `coordinator.py`, `config_flow.py`,
-      `__init__.py` (e.g. `BLEDevice` vs `BluetoothServiceInfoBleak`, `FlowResult`,
-      HA's form schema type) so `just py-check` is fully clean.
+- [x] **Step 4:** `const.py` (MOA `OperatingMode` removed, `MODEL = "KTX 4 Blue"`), new `entity.py`
+      (shared base + `DeviceInfo`), `climate.py` / `sensor.py` rewritten to set `_attr_*` on each
+      coordinator update (HA 2026.12 makes `current_temperature` / `target_temperature` final →
+      `native_*`), raw diagnostic sensors, mode sensor fixed for `OFF` (= 0), `config_flow.py` on
+      `ConfigFlowResult` + `probatio` (HA dropped voluptuous typing) and name match incl. `KTX4`,
+      `manifest.json` `1.1.0`, `hacs.json` minimum HA `2026.12.0`. `tests/test_entities.py`;
+      `just py-check` fully clean, 30 tests.
 - [ ] **Step 5:** Owner deploys, capture A → update `KTX4_BLE.md`.
+      Also check the HA log after restart: no warnings from `custom_components.terma_moa_blue`
+      (1.0.21 logged deprecated `_attr_temperature_unit` / `current_temperature` /
+      `target_temperature`, fixed in step 4).
 - [ ] **Step 6:** Capture B → statuses, LESSONS + STATUS update.
 
 ## 8. Retro
