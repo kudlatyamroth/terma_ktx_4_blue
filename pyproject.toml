@@ -27,7 +27,11 @@ line-length = 100
 
 [tool.ty.environment]
 python-version = "3.14"
+# protocol.py is imported by tests as a top-level module (see [tool.pytest.ini_options]).
+extra-paths = ["custom_components/terma_moa_blue"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+# Import protocol.py directly: importing the package would run __init__.py, which pulls in
+# Home Assistant's bluetooth stack and its optional dependencies.
+pythonpath = ["custom_components/terma_moa_blue"]

@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/002-room-target-30.md",
+  "reads": {
+    "room": {"hex": "00ed012c", "current": 23.7, "target": 30.0},
+    "element": {"hex": "01f4012c", "current": 50.0, "target": 30.0},
+    "mode": {"hex": "07", "mode": "SCHEDULE_ROOM"}
+  }
+}

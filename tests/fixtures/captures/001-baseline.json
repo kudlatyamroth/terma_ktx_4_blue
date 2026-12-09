@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/001-baseline.md",
+  "reads": {
+    "room": {"hex": "00ed00f0", "current": 23.7, "target": 24.0},
+    "element": {"hex": "01d300f0", "current": 46.7, "target": 24.0},
+    "mode": {"hex": "07", "mode": "SCHEDULE_ROOM"}
+  }
+}

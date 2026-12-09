@@ -51,6 +51,11 @@ _(empty)_
   - *Context:* `uv sync` may build `.venv` on any installed Python satisfying `requires-python = ">=3.14.2"` (e.g. 3.15).
   - *Rule:* no `.python-version`. Compatibility with HA's minimum is kept by `[tool.ruff] target-version = "py314"` and `[tool.ty.environment] python-version = "3.14"`; bump all three together when HA raises its minimum.
 
+- **Importing the integration package in tests pulls in Home Assistant's bluetooth stack (2026-12-09, SPEC-003)**
+  - *Symptom:* `from custom_components.terma_moa_blue.protocol import …` failed with `ModuleNotFoundError: aiousbwatcher`.
+  - *Root Cause:* importing a submodule runs the package `__init__.py`, which imports `homeassistant.components.bluetooth` → `usb` → optional deps not in the `homeassistant` wheel.
+  - *Rule / Fix:* keep `protocol.py` free of HA and relative imports; tests import it as top-level `protocol` (pytest `pythonpath`, ty `extra-paths` → `custom_components/terma_moa_blue`).
+
 - **New ruff defaults are broader than the classic `E`/`F` set (ruff 0.17)**
   - *Symptom:* a plain `[tool.ruff]` config reported `BLE001` (blind `except Exception`) and `RUF012`.
   - *Rule / Fix:* treat them as real findings; fix in the file's own spec step instead of disabling rules.

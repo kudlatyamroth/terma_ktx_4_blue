@@ -1,0 +1,8 @@
+{
+  "capture": "docs/protocol/captures/004-off.md",
+  "reads": {
+    "room": {"hex": "00f000f0", "current": 24.0, "target": 24.0},
+    "element": {"hex": "020b00f0", "current": 52.3, "target": 24.0},
+    "mode": {"hex": "00", "mode": "OFF"}
+  }
+}

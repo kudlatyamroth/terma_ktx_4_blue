@@ -120,7 +120,8 @@ for 0/5/7). After B the element target in element mode and mode `6` move to `ver
       ruff format + safe autofixes on existing code (unused imports, import order,
       `collections.abc.Callable`). Left for later steps: ruff `BLE001` ×3 (`api.py`, step 3),
       `RUF012` (`climate.py`, step 4) and 26 `ty` diagnostics (all files, steps 3–4).
-- [ ] **Step 2:** `protocol.py` + fixtures + tests (`just test` green).
+- [x] **Step 2:** `protocol.py` + fixtures 001–004 + tests (`just test`: 17 passed). Tests import
+      `protocol` as a top-level module (pytest `pythonpath`, ty `extra-paths`).
 - [ ] **Step 3:** `api.py`: raw bytes + debug hex log, protocol decoders, writes blocked.
 - [ ] **Step 4:** `const.py`, `climate.py`, `sensor.py` (modes, raw diagnostic sensors);
       `manifest.json` version `1.1.0`; `ty` fixes in `coordinator.py`, `config_flow.py`,
