@@ -7,10 +7,10 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | — | Harness (AGENTS.md, docs, skills) | ✅ Complete (2026-12-08) |
 | SPEC-001 | Rebrand MOA → KTX 4 (tooling moved to SPEC-003) | 📝 Draft, awaiting approval — after SPEC-003 |
 | SPEC-002 | ESP32 / ESPHome pairing guide | 📝 Draft, owner answers collected, awaiting approval |
-| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | ✅ Complete (2026-12-10); step 6 ships with the next deploy |
+| SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | ✅ Complete (2026-12-10) |
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
-| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | 🚧 In progress: steps 1–2 coded, steps 1–3 coded (heating time + energy, default 200 W); step 3 deploy pending, then close |
-| SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (after SPEC-006) |
+| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | ✅ Complete (2026-12-10) |
+| SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (next) |
 | SPEC-005 | Weekly schedule (read / calendar / write) + clock sync | 📝 Draft, awaiting approval |
 
 ## Known Facts About the Hardware
@@ -29,3 +29,5 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 ## Completed
 
 - 2026-12-08: Harness set up (AGENTS.md, CLAUDE.md, STATUS, LESSONS, spec template, protocol spec skeleton, skills).
+- 2026-12-10: SPEC-003 closed and deployed (KTX 4 decoding, raw diagnostics).
+- 2026-12-10: SPEC-006 closed and deployed: full mode table, timer, clock, device class, heating time + energy (200 W default); app source accepted as protocol evidence.

@@ -1,6 +1,6 @@
 # SPEC-006: Timer, heating-time counter, full mode table, extra raw reads (read-only)
 
-- **Status:** Approved (2026-12-10; revised the same day: app source as evidence)
+- **Status:** ✅ Complete (2026-12-10; approved and revised the same day: app source as evidence)
 - **Date Created:** 2026-12-10
 - **Area:** Protocol, Integration code
 - **Related:** `docs/protocol/APP_ANALYSIS.md`, SPEC-003 (done), SPEC-005 (schedule)
@@ -94,22 +94,34 @@ No measurement session before implementation. After the deploy of step 2:
 
 ## 6. Verification Plan
 
-- [ ] `just py-check`, `just test`
-- [ ] After deploy: timer, clock and mode in HA match the app at a glance (C1 only if not)
-- [ ] E1 → b4 decoding `hypothesis` (growth rate vs heating time); E2 → `verified`; energy = hours × rated power
+- [x] `just py-check`, `just test` (106 tests)
+- [x] After deploy: clock matches the heater (owner); mode decoded correctly in 010/011. Timer
+      modes not seen on the device yet (verified (app) only); C1 if HA ever disagrees.
+- [x] E1 → captures 010 + 011 (history instead of the display, which shows no `E hh-mm` on the
+      owner's unit) → b4 bytes 0–3 `verified`; Heating Time ≈ 15 h in HA after deploy (owner).
 
 ## 7. Step-by-Step Checklist
 
 - [x] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
       `decode_clock`, `decode_device_class`; tests from app-source examples; `KTX4_BLE.md` updated.
-- [x] **Step 2:** (code done and deployed 2026-12-10; E1 pending) `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
+- [x] **Step 2:** `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
       mode flag + raw hex sensors for b4–b8; climate handles timer / antifreeze / error modes.
       Deploy; owner does E1.
-- [x] **Step 3:** (code 2026-12-10, deploy pending) decode b4 from E1 (raw sensor history); options flow with rated power (120–1000 W); energy sensor.
-- [ ] **Step 4:** LESSONS + STATUS, close.
+- [x] **Step 3:** (deployed 2026-12-10) decode b4 from E1 (raw sensor history); options flow with rated power (120–1000 W); energy sensor.
+- [x] **Step 4:** LESSONS + STATUS, close.
 
 ## 8. Retro
 
-- **Obstacles:**
-- **Root cause & solution:**
-- **Entries added to `docs/LESSONS.md`:**
+- **Obstacles:** the display counter (`E hh-mm`) the manual describes did not appear on the
+  owner's unit; the agent first named the key from extracted PDF text without checking the icon;
+  first counter resolution guess (60 s) came from two samples; `just deploy` failed twice (root-owned
+  files, `ha` without `SUPERVISOR_TOKEN`).
+- **Root cause & solution:** measured the counter from the raw sensor history (two captures with
+  busy and idle periods) instead of the display; rendered the manual pages to check icons; deploy
+  via `sudo -n` + `tar -o` and `bash -lc 'ha core restart'`. App source accepted as evidence
+  (owner decision), which removed the capture sessions for modes, timer, clock and device class.
+- **Left open:** b4 bytes 4–7 (counter B), mode bit 7, most of b8, whether partial 5-min chunks
+  of the counter carry over; HA warning/repair for error modes 16–19 (mode sensor already shows them).
+- **Entries added to `docs/LESSONS.md`:** deploy as root via sudo + login shell for `ha`; key
+  icons from the manual are lost in PDF text; do not fix a counter's step size from two samples;
+  app source as evidence (updated entry).

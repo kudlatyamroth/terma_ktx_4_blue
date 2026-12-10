@@ -129,10 +129,10 @@ usunąć klimat „Room”, jeśli ma dodatkowe tryby — `preset_modes`).
 | Funkcja aplikacji | Protokół | W HA | Spec |
 | :--- | :--- | :--- | :--- |
 | Odczyt temperatur, trybu | b1–b3 | climate ×2, sensory | ✅ SPEC-003 |
-| Pełna tabela trybów (timer z wyłączeniem albo powrotem do poprzedniego trybu, antifreeze, błędy E1/E2…) | b3 | tryb, ostrzeżenia o błędach | SPEC-006 |
-| Timer: pozostały czas | b6 | sensor | SPEC-006 |
-| Licznik czasu grzania → energia | b4 + moc znamionowa | sensor energii (Energy dashboard) | SPEC-006 |
-| Zegar grzałki, diagnostyka, klasa urządzenia | b5, b8 | sensory diagnostyczne | SPEC-006 |
+| Pełna tabela trybów (timer z wyłączeniem albo powrotem do poprzedniego trybu, antifreeze, błędy E1/E2…) | b3 | tryb ✅; ostrzeżenia o błędach w HA — później | ✅ SPEC-006 |
+| Timer: pozostały czas | b6 | sensor | ✅ SPEC-006 |
+| Licznik czasu grzania → energia | b4 + moc znamionowa | czas grzania + energia (Energy dashboard) | ✅ SPEC-006 |
+| Zegar grzałki, diagnostyka, klasa urządzenia | b5, b8 | sensory diagnostyczne | ✅ SPEC-006 |
 | Włącz/wyłącz, tryb ręczny pokój/grzałka, temperatura | b3 + b1/b2 | climate (HVAC + target), `select` trybu | SPEC-007 (zapisy) |
 | Start/stop timera (1–240 min, pokój/grzałka) | b1/b2 + b3 + b6 | akcja `start_timer`, przycisk stop | SPEC-007 |
 | Reset licznika czasu grzania | b4 ← `00 00 00 00` | przycisk | SPEC-007 |
