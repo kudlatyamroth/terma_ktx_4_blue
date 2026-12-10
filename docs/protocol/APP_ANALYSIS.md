@@ -46,6 +46,9 @@ CRC = CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`, no reflection, no xor-ou
 
 **Read** (per packet n = 1..34): write `BB n 22 crc_hi crc_lo` (CRC over the first 3 bytes) to
 `d973f2e1` (RECEIVE_DATA), then read `d973f2e2` (SEND_DATA); slot bytes are frame bytes 3–12.
+Capture 012: the heater answers with header `0xDD` (upload frames use `0x55`), CRC valid.
+The app does **not** check header, packet number or CRC of read frames; it slices bytes 3–12
+(`ReadSchedule`, `getAllSchedulesAsByteArrayAndCompare`). Requests are sent one at a time (34 × write → read).
 Then read b7 (EARLIER_START).
 
 **Write:** enable notifications on `d973f2e1`, write packet 1 to `d973f2e2`. The device notifies

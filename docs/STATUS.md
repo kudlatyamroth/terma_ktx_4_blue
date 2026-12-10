@@ -11,7 +11,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
 | SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | ✅ Complete (2026-12-10) |
 | SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (next) |
-| SPEC-005 | Weekly schedule (read / calendar / write) | 🚧 Phase A approved and in progress (A1); phase C after SPEC-007 |
+| SPEC-005 | Weekly schedule (read / calendar / write) | ✅ Phase A complete (2026-12-10): schedule read, cache, button, calendar, settings on the device page; phase C (upload) after SPEC-007 |
 
 ## Known Facts About the Hardware
 
@@ -31,3 +31,4 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 - 2026-12-08: Harness set up (AGENTS.md, CLAUDE.md, STATUS, LESSONS, spec template, protocol spec skeleton, skills).
 - 2026-12-10: SPEC-003 closed and deployed (KTX 4 decoding, raw diagnostics).
 - 2026-12-10: SPEC-006 closed and deployed: full mode table, timer, clock, device class, heating time + energy (200 W default); app source accepted as protocol evidence.
+- 2026-12-10: SPEC-005 phase A closed and deployed: weekly schedule read (configurable interval, default 72 h, refresh button, stored cache), calendar, schedule sensors, rated power / interval as config entities.

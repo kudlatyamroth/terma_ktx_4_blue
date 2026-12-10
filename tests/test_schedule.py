@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,21 +12,26 @@ from custom_components.terma_moa_blue.schedule import (
     OFF,
     PACKET_COUNT,
     PAYLOAD_LENGTH,
+    READ_FRAME_HEADER,
     SLOTS_PER_DAY,
     Block,
+    Occurrence,
     ScheduleError,
     Slot,
     Target,
     WeekSchedule,
     blocks,
     crc16_ccitt_false,
+    current_or_next,
     decode_frame,
     decode_slot,
     decode_week,
     encode_frame,
     next_change,
+    occurrences,
     read_request,
     slot_at,
+    slot_label,
 )
 
 TZ = ZoneInfo("Europe/Warsaw")
@@ -72,19 +78,20 @@ def test_packet_number_out_of_range(number: int) -> None:
 
 def test_frame_round_trip() -> None:
     slots = bytes(range(10))
-    frame = encode_frame(3, slots)
+    assert encode_frame(3, slots)[:3] == bytes([0x55, 0x03, 0x22])  # upload
+    frame = encode_frame(3, slots, header=READ_FRAME_HEADER)
     assert len(frame) == 15
-    assert frame[:3] == bytes([0x55, 0x03, 0x22])
+    assert frame[:3] == bytes([0xDD, 0x03, 0x22])
     assert decode_frame(frame, 3) == slots
 
 
 @pytest.mark.parametrize(
     ("frame", "number", "message"),
     [
-        (encode_frame(3, bytes(10))[:-1], 3, "frame length"),
-        (bytes([0x56]) + encode_frame(3, bytes(10))[1:], 3, "header"),
-        (encode_frame(3, bytes(10)), 4, "expected packet 4"),
-        (encode_frame(3, bytes(10))[:-1] + b"\x00", 3, "bad CRC"),
+        (encode_frame(3, bytes(10), READ_FRAME_HEADER)[:-1], 3, "frame length"),
+        (encode_frame(3, bytes(10)), 3, "header"),  # upload header 0x55 is not a read frame
+        (encode_frame(3, bytes(10), READ_FRAME_HEADER), 4, "expected packet 4"),
+        (encode_frame(3, bytes(10), READ_FRAME_HEADER)[:-1] + b"\x00", 3, "bad CRC"),
     ],
     ids=["short", "header", "number", "crc"],
 )
@@ -117,7 +124,10 @@ def test_decode_slot_out_of_range(value: int) -> None:
 
 
 def test_payload_from_frames() -> None:
-    frames = [encode_frame(n, PROGRAM[(n - 1) * 10 : n * 10]) for n in range(1, PACKET_COUNT + 1)]
+    frames = [
+        encode_frame(n, PROGRAM[(n - 1) * 10 : n * 10], READ_FRAME_HEADER)
+        for n in range(1, PACKET_COUNT + 1)
+    ]
     assert b"".join(decode_frame(f, n) for n, f in enumerate(frames, start=1)) == PROGRAM
 
 
@@ -194,3 +204,75 @@ def test_week_with_same_slot_everywhere_never_changes() -> None:
         days=tuple((Slot(Target.ROOM, 21),) * SLOTS_PER_DAY for _ in range(7)), early_start=0
     )
     assert next_change(week, datetime(2026, 12, 10, 12, 0, tzinfo=TZ)) is None
+
+
+def test_capture_012_owner_schedule() -> None:
+    """Frames read from the owner's heater: Mon-Fri 07-22, Sat-Sun 07-23, room 24 °C."""
+    fixture = Path(__file__).parent / "fixtures" / "captures" / "012-schedule-frames.txt"
+    frames = [bytes.fromhex(f) for f in fixture.read_text().split("/")]
+    assert len(frames) == PACKET_COUNT
+    payload = b"".join(decode_frame(f, n) for n, f in enumerate(frames, start=1))
+    week = decode_week(payload, early_start=0)
+    on = [(b.weekday, b.start, b.end, b.slot) for b in blocks(week) if not b.slot.is_off]
+    room_24 = Slot(Target.ROOM, 24)
+    assert on == [(d, time(7), time(22), room_24) for d in range(5)] + [
+        (d, time(7), time(23), room_24) for d in (5, 6)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("slot", "label"),
+    [
+        (OFF, "off"),
+        (Slot(Target.ROOM, 24), "Room 24 °C"),
+        (Slot(Target.HEATER, 50), "Heater 50 °C"),
+    ],
+)
+def test_slot_label(slot: Slot, label: str) -> None:
+    assert slot_label(slot) == label
+
+
+def test_occurrences_in_range() -> None:
+    week = decode_week(PROGRAM, early_start=0)
+    # Monday 07:00 to Wednesday 00:00: Monday 18-22 block, Tuesday all day (Monday 06-08 cut in)
+    found = occurrences(
+        week, datetime(2026, 12, 7, 7, 0, tzinfo=TZ), datetime(2026, 12, 9, 0, 0, tzinfo=TZ)
+    )
+    assert found == [
+        Occurrence(
+            datetime(2026, 12, 7, 6, 0, tzinfo=TZ),
+            datetime(2026, 12, 7, 8, 0, tzinfo=TZ),
+            Slot(Target.ROOM, 24),
+        ),
+        Occurrence(
+            datetime(2026, 12, 7, 18, 0, tzinfo=TZ),
+            datetime(2026, 12, 7, 22, 0, tzinfo=TZ),
+            Slot(Target.ROOM, 22),
+        ),
+        Occurrence(
+            datetime(2026, 12, 8, 0, 0, tzinfo=TZ),
+            datetime(2026, 12, 9, 0, 0, tzinfo=TZ),
+            Slot(Target.HEATER, 50),
+        ),
+    ]
+
+
+def test_occurrences_over_dst_change() -> None:
+    """2027-03-28 02:00 → 03:00 in Warsaw: blocks keep their wall-clock times."""
+    week = decode_week(PROGRAM, early_start=0)
+    found = occurrences(
+        week, datetime(2027, 3, 29, 0, 0, tzinfo=TZ), datetime(2027, 3, 30, 0, 0, tzinfo=TZ)
+    )
+    assert [(o.start.hour, o.end.hour) for o in found] == [(6, 8), (18, 22)]
+
+
+def test_current_or_next() -> None:
+    week = decode_week(PROGRAM, early_start=0)
+    running = current_or_next(week, datetime(2026, 12, 7, 7, 0, tzinfo=TZ))
+    assert running is not None and running.start.hour == 6
+    upcoming = current_or_next(week, datetime(2026, 12, 9, 12, 0, tzinfo=TZ))  # Wednesday: off
+    assert upcoming is not None and upcoming.start == datetime(2026, 12, 14, 6, 0, tzinfo=TZ)
+    assert (
+        current_or_next(decode_week(bytes(PAYLOAD_LENGTH), 0), datetime(2026, 12, 9, tzinfo=TZ))
+        is None
+    )

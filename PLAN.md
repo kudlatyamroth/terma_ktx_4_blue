@@ -137,10 +137,10 @@ usunąć klimat „Room”, jeśli ma dodatkowe tryby — `preset_modes`).
 | Start/stop timera (1–240 min, pokój/grzałka) | b1/b2 + b3 + b6 | akcja `start_timer`, przycisk stop | SPEC-007 |
 | Reset licznika czasu grzania | b4 ← `00 00 00 00` | przycisk | SPEC-007 |
 | Synchronizacja zegara | b5 | automatycznie przy odczycie | SPEC-007 |
-| Harmonogram tygodniowy (odczyt, zapis), wcześniejszy start | `d973f2e0` + b7 | kalendarz, akcja `set_schedule`, `number` | SPEC-005 |
+| Harmonogram tygodniowy (odczyt, zapis), wcześniejszy start | `d973f2e0` + b7 | kalendarz + sensory ✅ (odczyt); akcja `set_schedule` — faza C | ✅ SPEC-005 faza A; faza C po SPEC-007 |
 | Wybór czujnika (grzałka / pokój / zewnętrzny BLE) | ? (jeszcze nie znalezione w aplikacji) | — | do zbadania |
 
-Kolejność: SPEC-006 (same odczyty, bezpieczne) → SPEC-007 (zapisy) → SPEC-005 (harmonogram)
+Kolejność (zaktualizowana 2026-12-10): ✅ SPEC-006 → ✅ SPEC-005 faza A (odczyt harmonogramu) → SPEC-007 (zapisy) → SPEC-005 faza C (zapis harmonogramu)
 → SPEC-001 (zmiana nazw) → SPEC-004 (stabilność, np. stałe połączenie).
 
 ## Kolejność (2026-12-09)

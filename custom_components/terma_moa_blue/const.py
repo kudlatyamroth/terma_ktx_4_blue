@@ -13,7 +13,13 @@ CHAR_MODE = "d97352b3-d19e-11e2-9e96-0800200c9a66"
 CHAR_HEATING_COUNTER = "d97352b4-d19e-11e2-9e96-0800200c9a66"  # app: POWER_CONSUMPTION
 CHAR_CLOCK = "d97352b5-d19e-11e2-9e96-0800200c9a66"  # app: DATE
 CHAR_TIMER = "d97352b6-d19e-11e2-9e96-0800200c9a66"
+CHAR_EARLY_START = "d97352b7-d19e-11e2-9e96-0800200c9a66"  # app: EARLIER_START
 CHAR_DIAGNOSTIC = "d97352b8-d19e-11e2-9e96-0800200c9a66"
+
+# Data transfer service (weekly schedule)
+SERVICE_DATA_UUID = "d973f2e0-b19e-11e2-9e96-0800200c9a66"
+CHAR_RECEIVE_DATA = "d973f2e1-b19e-11e2-9e96-0800200c9a66"  # read requests go here
+CHAR_SEND_DATA = "d973f2e2-b19e-11e2-9e96-0800200c9a66"  # schedule frames are read here
 
 # Pairing passkey (verified, docs/esphome/ktx4-pairing.yaml)
 DEFAULT_PAIRING_CODE = "123456"
@@ -27,6 +33,13 @@ CONF_RATED_POWER = "rated_power"
 DEFAULT_RATED_POWER = 200
 MIN_RATED_POWER = 120
 MAX_RATED_POWER = 1000
+
+# Weekly schedule refresh (SPEC-005): hours between reads, 0 = only with the button.
+CONF_SCHEDULE_INTERVAL = "schedule_interval"
+DEFAULT_SCHEDULE_INTERVAL = 72
+MIN_SCHEDULE_INTERVAL = 0
+MAX_SCHEDULE_INTERVAL = 336
+SCHEDULE_RETRY_DELAY = 3600  # seconds after a failed schedule read
 
 # Setpoint ranges, same as the BlueLine app (owner 2026-12-10, APP_ANALYSIS.md).
 MIN_ROOM_TEMP = 15

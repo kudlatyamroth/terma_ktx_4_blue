@@ -19,7 +19,8 @@ PAYLOAD_LENGTH = PACKET_COUNT * SLOT_BYTES_PER_PACKET
 FRAME_LENGTH = 15  # 55 | n | 22 | 10 slot bytes | crc_hi crc_lo
 
 REQUEST_HEADER = 0xBB
-FRAME_HEADER = 0x55
+UPLOAD_FRAME_HEADER = 0x55  # frames the app writes (upload)
+READ_FRAME_HEADER = 0xDD  # frames the heater answers with on a read (capture 012)
 SCHEDULE_COMMAND = 0x22
 
 TARGET_BIT = 0x80
@@ -116,27 +117,47 @@ def read_request(number: int) -> bytes:
     return _with_crc(bytes([REQUEST_HEADER, number, SCHEDULE_COMMAND]))
 
 
-def encode_frame(number: int, slot_bytes: bytes) -> bytes:
-    """Schedule packet frame as the device sends it (also the upload format)."""
+def encode_frame(number: int, slot_bytes: bytes, header: int = UPLOAD_FRAME_HEADER) -> bytes:
+    """Schedule packet frame: upload format by default, `READ_FRAME_HEADER` as the heater answers."""
     _check_packet_number(number)
     if len(slot_bytes) != SLOT_BYTES_PER_PACKET:
         raise ScheduleError(
             f"packet needs {SLOT_BYTES_PER_PACKET} slot bytes: {slot_bytes.hex(' ')}"
         )
-    return _with_crc(bytes([FRAME_HEADER, number, SCHEDULE_COMMAND]) + slot_bytes)
+    return _with_crc(bytes([header, number, SCHEDULE_COMMAND]) + slot_bytes)
 
 
-def decode_frame(frame: bytes, number: int) -> bytes:
-    """Check one frame read from SEND_DATA and return its 10 slot bytes."""
+def decode_frame(frame: bytes, number: int, header: int = READ_FRAME_HEADER) -> bytes:
+    """Check one frame read from SEND_DATA (`DD n 22 <10 slots> crc`) and return its slot bytes."""
     if len(frame) != FRAME_LENGTH:
         raise ScheduleError(f"frame length {len(frame)}, expected {FRAME_LENGTH}: {frame.hex(' ')}")
-    if frame[0] != FRAME_HEADER or frame[2] != SCHEDULE_COMMAND:
+    if frame[0] != header or frame[2] != SCHEDULE_COMMAND:
         raise ScheduleError(f"unexpected frame header: {frame.hex(' ')}")
     if frame[1] != number:
         raise ScheduleError(f"expected packet {number}, got {frame[1]}: {frame.hex(' ')}")
     if crc16_ccitt_false(frame[:13]) != int.from_bytes(frame[13:15], "big"):
         raise ScheduleError(f"bad CRC: {frame.hex(' ')}")
     return frame[3:13]
+
+
+def frame_slots(frame: bytes) -> bytes:
+    """Slot bytes 3-12 of a frame read from SEND_DATA, taken as the app does (no checks)."""
+    if len(frame) < 13:
+        raise ScheduleError(f"frame too short: {frame.hex(' ')}")
+    return frame[3:13]
+
+
+def frame_problem(frame: bytes, number: int) -> str | None:
+    """What differs from the expected `DD n 22 … crc` read frame, or None.
+
+    The app does not check read frames; the layout comes from capture 012. Problems are only
+    reported, the slot range check rejects real garbage.
+    """
+    try:
+        decode_frame(frame, number)
+    except ScheduleError as err:
+        return str(err)
+    return None
 
 
 def decode_slot(value: int) -> Slot:
@@ -191,3 +212,52 @@ def next_change(week: WeekSchedule, when: datetime) -> datetime | None:
         if slot_at(week, candidate) != current:
             return candidate
     return None
+
+
+@dataclass(frozen=True)
+class Occurrence:
+    """One non-off block on a concrete date."""
+
+    start: datetime
+    end: datetime
+    slot: Slot
+
+
+def slot_label(slot: Slot) -> str:
+    """Short text for a slot: `off`, `Room 24 °C`, `Heater 50 °C`."""
+    if slot.target is None:
+        return "off"
+    name = "Room" if slot.target is Target.ROOM else "Heater"
+    return f"{name} {slot.temperature} °C"
+
+
+def occurrences(week: WeekSchedule, start: datetime, end: datetime) -> list[Occurrence]:
+    """Non-off blocks overlapping [start, end), on wall-clock dates in `start`'s time zone.
+
+    Blocks never cross midnight (one per day, as the app shows them).
+    """
+    tz = start.tzinfo
+    on_blocks = [b for b in blocks(week) if not b.slot.is_off]
+    result: list[Occurrence] = []
+    day = start.date()
+    last_day = end.astimezone(tz).date()
+    while day <= last_day:
+        for block in on_blocks:
+            if block.weekday != day.weekday():
+                continue
+            begin = datetime.combine(day, block.start, tz)
+            finish = (
+                datetime.combine(day + timedelta(days=1), time(0), tz)
+                if block.end is None
+                else datetime.combine(day, block.end, tz)
+            )
+            if begin < end and finish > start:
+                result.append(Occurrence(begin, finish, block.slot))
+        day += timedelta(days=1)
+    return result
+
+
+def current_or_next(week: WeekSchedule, now: datetime) -> Occurrence | None:
+    """The block running at `now`, else the next one within a week; None for an empty week."""
+    found = occurrences(week, now, now + timedelta(days=DAYS_IN_WEEK + 1))
+    return found[0] if found else None

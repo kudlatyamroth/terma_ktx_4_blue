@@ -47,7 +47,16 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
   - *Symptom:* two polls with +300 each were read as "+60 per minute"; a longer history showed only 0 / +300 steps (the device stores heating time in 300 s chunks).
   - *Rule / Fix:* for counters, collect a history with both busy and idle periods before choosing the resolution; also b4 is 8 bytes although the app writes 4 to reset it.
 
+- **The app does not validate schedule read frames (2026-12-10, SPEC-005 A2)**
+  - *Symptom:* the spec assumed read frames carry `55 n 22 … crc` like upload frames and planned to reject bad CRCs.
+  - *Root Cause:* the app only slices bytes 3–12 of each read frame; the read-frame layout was never confirmed by the app.
+  - *Rule / Fix:* read the app's *read* path, not only its encoder, before making a check strict; log mismatches and rely on value-range checks until a capture confirms the layout. It paid off: read frames start with `0xDD`, not the upload header `0x55` (capture 012); a strict check would have rejected the first real read.
+
 ## 3. Home Assistant Integration
+
+- **Settings in the options flow are hard to find; mirror them as config entities (2026-12-10, SPEC-005)**
+  - *Symptom:* the owner struggled to find Settings → Devices & services → integration → Configure.
+  - *Rule / Fix:* expose user-tunable options also as `number` entities with `EntityCategory.CONFIG` (device page → Configuration) that write `entry.options` via `async_update_entry` and apply the value to the running coordinator; no reload needed. Keep min/max in both places and state the range in the field description.
 
 - **Debug logging does not need a restart**
   - *Rule:* Settings → Devices & services → integration → ⋮ → Enable debug logging, or action `logger.set_level`.

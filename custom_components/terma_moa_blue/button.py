@@ -1,0 +1,40 @@
+"""Button platform for the Terma KTX 4 Blue: refresh the weekly schedule."""
+
+from __future__ import annotations
+
+from homeassistant.components.button import ButtonEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+from .coordinator import TermaMoaBlueCoordinator
+from .entity import TermaEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the button."""
+    coordinator: TermaMoaBlueCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities([TermaRefreshScheduleButton(coordinator)])
+
+
+class TermaRefreshScheduleButton(TermaEntity, ButtonEntity):
+    """Read the schedule from the heater now; restarts the refresh interval."""
+
+    _attr_name = "Refresh Schedule"
+    _attr_icon = "mdi:calendar-refresh"
+
+    def __init__(self, coordinator: TermaMoaBlueCoordinator) -> None:
+        """Initialize the button."""
+        super().__init__(coordinator, "refresh_schedule")
+
+    def _update_attrs(self) -> None:
+        """Nothing to copy: the button has no state."""
+
+    async def async_press(self) -> None:
+        """Request a schedule read with the next poll."""
+        await self.coordinator.async_refresh_schedule()

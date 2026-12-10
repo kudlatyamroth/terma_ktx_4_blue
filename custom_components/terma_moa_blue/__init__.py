@@ -10,13 +10,28 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 
-from .const import CONF_RATED_POWER, DEFAULT_RATED_POWER, DOMAIN, MANUFACTURER, MODEL
-from .coordinator import TermaMoaBlueCoordinator
+from .const import (
+    CONF_RATED_POWER,
+    CONF_SCHEDULE_INTERVAL,
+    DEFAULT_RATED_POWER,
+    DEFAULT_SCHEDULE_INTERVAL,
+    DOMAIN,
+    MANUFACTURER,
+    MODEL,
+)
+from .coordinator import STORAGE_VERSION, TermaMoaBlueCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.CLIMATE, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.CLIMATE,
+    Platform.NUMBER,
+    Platform.SENSOR,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -27,8 +42,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not ble_device:
         raise ConfigEntryNotReady(f"Could not find Terma MOA Blue device with address {address}")
 
-    coordinator = TermaMoaBlueCoordinator(hass, ble_device)
-    # Options changes reload the entry (OptionsFlowWithReload), so reading once here is enough.
+    # Options changes reload the entry (OptionsFlowWithReload), so reading them once here is enough.
+    coordinator = TermaMoaBlueCoordinator(
+        hass,
+        ble_device,
+        entry_id=entry.entry_id,
+        schedule_interval_hours=entry.options.get(
+            CONF_SCHEDULE_INTERVAL, DEFAULT_SCHEDULE_INTERVAL
+        ),
+    )
+    await coordinator.async_load_schedule()
     coordinator.device.rated_power_w = entry.options.get(CONF_RATED_POWER, DEFAULT_RATED_POWER)
 
     try:
@@ -61,3 +84,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_shutdown()
 
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete the cached schedule when the entry is removed."""
+    await Store(hass, STORAGE_VERSION, f"{DOMAIN}.schedule.{entry.entry_id}").async_remove()

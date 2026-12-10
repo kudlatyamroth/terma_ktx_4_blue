@@ -36,7 +36,7 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | `d97352b8-…` | read | 44 (010) | Diagnostic; byte 0 = device class; bytes 28–31 look like target/element temp, 38–40 and 43 grow per connection (010) | verified (app) for byte 0, rest unverified |
 | `d973f2e0-b19e-11e2-9e96-0800200c9a66` | service | — | Data transfer (schedule) | verified (app) |
 | `d973f2e1-…` | write, notify | 5 / 15 | RECEIVE_DATA: read requests `BB n 22 crc`; upload notifications | verified (app) |
-| `d973f2e2-…` | read, write | 15 | SEND_DATA: schedule frames `55 n 22 <10 slots> crc` | verified (app) |
+| `d973f2e2-…` | read, write | 15 | SEND_DATA: read frames `DD n 22 <10 slots> crc` (012); upload frames `55 n 22 …` | read: verified (012, 013); upload: verified (app) |
 
 ## Field Decoding
 
@@ -56,7 +56,7 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 
 ## Weekly Schedule (SPEC-005, `schedule.py`)
 
-All rules **verified (app)** (`APP_ANALYSIS.md`); not yet read from the owner's heater.
+Rules **verified (app)** (`APP_ANALYSIS.md`); first read from the owner's heater (012, 013) matches the program in the app (owner, S1): slot byte, 30-min slots, Monday first.
 
 | Item | Rule |
 | :--- | :--- |
@@ -64,7 +64,7 @@ All rules **verified (app)** (`APP_ANALYSIS.md`); not yet read from the owner's 
 | Slot byte | `& 0x7F` = whole °C, `0` = off (bit 7 ignored then); bit 7 = target: `1` heater, `0` room |
 | Valid range | room 15–30 °C, heater 30–60 °C; anything else → whole week invalid (our rule, the app does not check) |
 | Read | for n = 1..34: write `BB n 22 crc_hi crc_lo` to `d973f2e1`, read 15-byte frame from `d973f2e2`; slots = frame bytes 3–12; then read b7 |
-| Frame | `55 n 22 <10 slot bytes> crc_hi crc_lo`, CRC over bytes 0–12 |
+| Frame | upload: `55 n 22 <10 slot bytes> crc_hi crc_lo` (verified (app)). **Read: `DD n 22 <10 slot bytes> crc_hi crc_lo`**, CRC over bytes 0–12 — **verified** (012, 013: 34/34 CRC valid twice). The app takes bytes 3–12 without checks; HA logs a mismatch but uses the bytes the same way |
 | CRC | CRC-16/CCITT-FALSE: poly `0x1021`, init `0xFFFF`, no reflection, no xor-out (`"123456789"` → `0x29B1`) |
 | Target per day | the app shows one target per day (from slot 0); we decode bit 7 per slot |
 
@@ -111,3 +111,5 @@ and whether modes are `0/5/6/7/8` (gist, KTX4) or `0x20/0x21` (MOA code).
 - 2026-12-10: Capture 010 → b4 is 8 bytes: counter A (bytes 0–3) grows +300 per ~5.3 min of heating (seconds, minute steps; hypothesis), counter B constant; mode bit 7 = 0 while heating; b6 2 bytes; b8 44 bytes.
 - 2026-12-10: Capture 011 → counter A moves only in 300 s steps (0/+300 per poll while cycling at 55 °C) → seconds in 5-min steps, verified with 010; counter B constant in element mode too.
 - 2026-12-10: Weekly schedule section added from the app source (SPEC-005 A1): data-transfer service, frames, CRC, slot byte, b7.
+- 2026-12-10: Capture 012 → first schedule read: read frames use header `0xDD` (not `0x55`), CRC valid in 34/34; program Mon–Fri 07–22, Sat–Sun 07–23 room 24 °C; early start 0.
+- 2026-12-10: Capture 013 → second schedule read (button), identical frames, no layout warning → read frame `DD n 22 … crc` verified.

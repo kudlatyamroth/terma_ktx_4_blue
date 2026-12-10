@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
@@ -19,10 +20,13 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import (
     CHAR_CLOCK,
     CHAR_DIAGNOSTIC,
+    CHAR_EARLY_START,
     CHAR_ELEMENT_TEMP,
     CHAR_HEATING_COUNTER,
     CHAR_MODE,
+    CHAR_RECEIVE_DATA,
     CHAR_ROOM_TEMP,
+    CHAR_SEND_DATA,
     CHAR_TIMER,
     DEFAULT_RATED_POWER,
 )
@@ -40,6 +44,15 @@ from .protocol import (
     decode_mode_flag,
     decode_temperature_pair,
     decode_timer,
+)
+from .schedule import (
+    PACKET_COUNT,
+    ScheduleError,
+    WeekSchedule,
+    decode_week,
+    frame_problem,
+    frame_slots,
+    read_request,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,6 +111,11 @@ class TermaMoaBlueDevice:
         self._heating_seconds: int | None = None
         # Rated power of the element in W (from the config entry options), for energy.
         self.rated_power_w: int = DEFAULT_RATED_POWER
+        # Weekly schedule: raw 340-byte payload + early start, decoded week (None if invalid).
+        self.schedule_payload: bytes | None = None
+        self.schedule_early_start: int | None = None
+        self.schedule: WeekSchedule | None = None
+        self.schedule_last_read: datetime | None = None  # set by the coordinator
         # Last raw payload per characteristic (RAW_* keys), for diagnostics and captures.
         self.raw: dict[str, bytes] = {}
 
@@ -237,8 +255,12 @@ class TermaMoaBlueDevice:
                 error_msg = f"{error_msg}: {last_error}"
             raise BleakError(error_msg)
 
-    async def update(self) -> None:
-        """Read the basic state (b1-b3) and the extra characteristics, then decode them."""
+    async def update(self, read_schedule: bool = False) -> bool:
+        """Read the basic state (b1-b3), the extra characteristics and, if asked, the schedule.
+
+        Returns True when a requested schedule read succeeded (False if it failed or was not asked).
+        """
+        schedule_ok = False
 
         async def read_state(client: BleakClient) -> None:
             room = bytes(await client.read_gatt_char(CHAR_ROOM_TEMP))
@@ -254,8 +276,52 @@ class TermaMoaBlueDevice:
             _LOGGER.debug("Raw %s", " | ".join(f"{k}: {v.hex(' ')}" for k, v in raw.items()))
             self._decode(room, element, mode)
             self._decode_extra(raw)
+            if read_schedule:
+                nonlocal schedule_ok
+                schedule_ok = await self._read_schedule(client)
 
         await self._execute_with_connection(read_state)
+        return schedule_ok
+
+    async def _read_schedule(self, client: BleakClient) -> bool:
+        """Read the 34 schedule packets and b7; a failure keeps the previous schedule."""
+        frames: list[bytes] = []
+        try:
+            for number in range(1, PACKET_COUNT + 1):
+                await client.write_gatt_char(CHAR_RECEIVE_DATA, read_request(number))
+                frames.append(bytes(await client.read_gatt_char(CHAR_SEND_DATA)))
+            early_start = bytes(await client.read_gatt_char(CHAR_EARLY_START))
+            _LOGGER.debug(
+                "Raw schedule frames: %s | early start: %s",
+                " / ".join(f.hex(" ") for f in frames),
+                early_start.hex(" "),
+            )
+            problems = [p for n, f in enumerate(frames, 1) if (p := frame_problem(f, n))]
+            if problems:
+                _LOGGER.warning(
+                    "Schedule frames differ from the expected layout (%d of %d), first: %s",
+                    len(problems),
+                    len(frames),
+                    problems[0],
+                )
+            payload = b"".join(frame_slots(f) for f in frames)
+            if not early_start:
+                raise ScheduleError("early start payload is empty")
+        except (*BLE_ERRORS, ScheduleError) as err:
+            _LOGGER.warning("Schedule read failed after %d frames: %s", len(frames), err)
+            return False
+        self.set_schedule(payload, early_start[0])
+        return True
+
+    def set_schedule(self, payload: bytes, early_start: int) -> None:
+        """Store the raw schedule and decode it; an invalid week leaves `schedule` None."""
+        self.schedule_payload = payload
+        self.schedule_early_start = early_start
+        try:
+            self.schedule = decode_week(payload, early_start)
+        except ScheduleError as err:
+            self.schedule = None
+            _LOGGER.warning("Schedule not decoded: %s (raw %s)", err, payload.hex(" "))
 
     def _decode(self, room: bytes, element: bytes, mode: bytes) -> None:
         """Decode raw payloads; a malformed payload keeps the previous value."""

@@ -46,12 +46,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Heating element",
+        "title": "Terma KTX 4 Blue options",
         "data": {
-          "rated_power": "Rated power"
+          "rated_power": "Rated power",
+          "schedule_interval": "Schedule refresh interval"
         },
         "data_description": {
-          "rated_power": "Rated power of your heating element in W (on the element, the invoice, or the radiator's selection table). Energy = heating time × rated power. Default 200 W."
+          "rated_power": "Rated power of your heating element, 120–1000 W (default 200). Find it on the element, the invoice, or the radiator's selection table. Energy = heating time × rated power.",
+          "schedule_interval": "Hours between reads of the weekly schedule from the heater, 0–336 h (up to 2 weeks, default 72). 0 = only with the Refresh Schedule button. A read keeps the heater busy for about 2 seconds."
         }
       }
     }

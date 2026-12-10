@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import cast
 
@@ -165,3 +166,14 @@ def test_heating_time_and_energy_sensors() -> None:
     descriptions = {d.key: d for d in SENSORS}
     assert descriptions["heating_energy"].state_class == "total_increasing"
     assert descriptions["heating_time"].state_class == "total_increasing"
+
+
+def test_schedule_diagnostic_sensors() -> None:
+    coordinator = _coordinator("003-manual-room")
+    device = coordinator.device
+    assert _sensor_values("003-manual-room")["schedule_early_start"] is None
+    device.set_schedule(bytes(340), early_start=45)
+    device.schedule_last_read = datetime(2026, 12, 10, 20, 0, tzinfo=UTC)
+    values = {d.key: TermaMoaBlueSensor(coordinator, d).native_value for d in SENSORS}
+    assert values["schedule_early_start"] == 45
+    assert values["schedule_last_read"] == datetime(2026, 12, 10, 20, 0, tzinfo=UTC)

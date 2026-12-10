@@ -11,7 +11,7 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.const import CONF_ADDRESS, UnitOfPower
+from homeassistant.const import CONF_ADDRESS, UnitOfPower, UnitOfTime
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -21,10 +21,14 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_RATED_POWER,
+    CONF_SCHEDULE_INTERVAL,
     DEFAULT_RATED_POWER,
+    DEFAULT_SCHEDULE_INTERVAL,
     DOMAIN,
     MAX_RATED_POWER,
+    MAX_SCHEDULE_INTERVAL,
     MIN_RATED_POWER,
+    MIN_SCHEDULE_INTERVAL,
     SERVICE_UUID,
 )
 
@@ -40,6 +44,18 @@ OPTIONS_SCHEMA = probatio.Schema(
                     step=1,
                     mode=NumberSelectorMode.BOX,
                     unit_of_measurement=UnitOfPower.WATT,
+                )
+            ),
+            probatio.Coerce(int),
+        ),
+        probatio.Required(CONF_SCHEDULE_INTERVAL, default=DEFAULT_SCHEDULE_INTERVAL): probatio.All(
+            NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_SCHEDULE_INTERVAL,
+                    max=MAX_SCHEDULE_INTERVAL,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                    unit_of_measurement=UnitOfTime.HOURS,
                 )
             ),
             probatio.Coerce(int),
@@ -173,7 +189,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OptionsFlow(config_entries.OptionsFlowWithReload):
-    """Options: rated power of the heating element."""
+    """Options: rated power of the heating element, schedule refresh interval."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

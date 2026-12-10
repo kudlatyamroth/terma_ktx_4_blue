@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -15,6 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .api import (
     RAW_CLOCK,
@@ -30,6 +32,7 @@ from .const import DOMAIN
 from .coordinator import TermaMoaBlueCoordinator
 from .entity import TermaEntity
 from .protocol import MODE_MASK
+from .schedule import next_change, slot_at, slot_label
 
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -38,7 +41,7 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 class TermaSensorDescription(SensorEntityDescription):
     """Sensor description with a value getter on the device."""
 
-    value_fn: Callable[[TermaMoaBlueDevice], float | int | str | None]
+    value_fn: Callable[[TermaMoaBlueDevice], float | int | str | datetime | None]
 
 
 def _mode_value(device: TermaMoaBlueDevice) -> str | None:
@@ -53,6 +56,16 @@ def _clock_value(device: TermaMoaBlueDevice) -> str | None:
     if clock is None:
         return None
     return f"{WEEKDAYS[clock.weekday - 1]} {clock.hour:02d}:{clock.minute:02d}"
+
+
+def _schedule_target_now(device: TermaMoaBlueDevice) -> str | None:
+    week = device.schedule
+    return None if week is None else slot_label(slot_at(week, dt_util.now()))
+
+
+def _schedule_next_change(device: TermaMoaBlueDevice) -> datetime | None:
+    week = device.schedule
+    return None if week is None else next_change(week, dt_util.now())
 
 
 def _mode_flag_value(device: TermaMoaBlueDevice) -> int | None:
@@ -131,6 +144,36 @@ SENSORS: tuple[TermaSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=2,
         value_fn=lambda d: d.heating_energy_kwh,
+    ),
+    TermaSensorDescription(
+        key="schedule_target_now",
+        name="Schedule Target Now",
+        icon="mdi:calendar-today",
+        value_fn=_schedule_target_now,
+    ),
+    TermaSensorDescription(
+        key="schedule_next_change",
+        name="Schedule Next Change",
+        icon="mdi:calendar-arrow-right",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=_schedule_next_change,
+    ),
+    TermaSensorDescription(
+        key="schedule_early_start",
+        name="Schedule Early Start",
+        icon="mdi:clock-start",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        value_fn=lambda d: d.schedule_early_start,
+    ),
+    TermaSensorDescription(
+        key="schedule_last_read",
+        name="Schedule Last Read",
+        icon="mdi:calendar-sync",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda d: d.schedule_last_read,
     ),
     _diagnostic("device_clock", "Heater Clock", "mdi:clock-outline", _clock_value),
     _diagnostic(

@@ -1,6 +1,6 @@
 # SPEC-005: Weekly schedule (read, show, write)
 
-- **Status:** Phase A approved (2026-12-10: app source as evidence, configurable interval (default 72 h) + refresh button); phase C draft
+- **Status:** ✅ Phase A complete (2026-12-10); phase C draft (after SPEC-007)
 - **Date Created:** 2026-12-10
 - **Area:** Protocol, Integration code
 - **Related:** `docs/protocol/APP_ANALYSIS.md` (schedule section), SPEC-006 (done), SPEC-007 (writes)
@@ -26,7 +26,9 @@ a **Refresh schedule** button (owner decision 2026-12-10).
 - [ ] Phase A only reads. The read request `BB n 22 crc` written to `d973f2e1` asks for a packet
       and changes nothing (same as the app) — it counts as part of a read, not as a "write" under
       `AGENTS.md` rule 4. No other writes.
-- [ ] Every frame's CRC is checked; a bad frame aborts the read and keeps the previous schedule.
+- [ ] Read frames are used like the app (bytes 3–12, no checks); header/number/CRC mismatches are only
+      logged, because the app never checks read frames (found in A2). Short frames, BLE errors and
+      out-of-range slots keep the previous schedule / mark the week invalid.
 - [ ] Raw frames logged at debug level (hex), so a capture can be taken from the HA log.
 - [ ] Protocol code stays pure (`schedule.py`, no HA imports); `just py-check` clean.
 
@@ -43,6 +45,8 @@ a **Refresh schedule** button (owner decision 2026-12-10).
 - `sensor.py`: "Schedule target now", "Schedule next change" (timestamp), diagnostic "Early start"
   (min) and "Schedule last read" (timestamp).
 - `button.py` (new): "Refresh schedule".
+- `number.py` (new, A3): config entities "Rated Power" (W) and "Schedule Refresh Interval" (h),
+  same values as the options flow (stored in `entry.options`), applied at once without a reload.
 - `__init__.py`: platforms `calendar`, `button`; pass the interval option to the coordinator.
 - `config_flow.py`, `strings.json`, `translations/en.json`: options field "Schedule refresh interval".
 - Tests: `tests/test_schedule.py`, entity tests; `docs/protocol/KTX4_BLE.md`.
@@ -116,6 +120,17 @@ blocks (one per day), as the app shows it.
 - **Diagnostic "Early start"** (min), **"Schedule last read"** (timestamp).
 - Times use HA's local time zone. The heater clock matches HA (SPEC-006, owner); clock sync is SPEC-007.
 
+### Settings on the device page (A3, owner request 2026-12-10)
+The options flow was hard to find. Both options are also `number` entities with
+`EntityCategory.CONFIG` (device page → Configuration): changing one writes `entry.options` (so the
+options form shows the same value) and applies it to the running coordinator at once (rated power
+→ energy sensor, interval → next due check), without reloading the entry.
+
+### Freshness
+"Schedule target now" and "Schedule next change" are recomputed on every poll (~5 min), so they
+can lag a block boundary by up to one poll. The calendar entity switches exactly at block
+boundaries (HA schedules its own state updates).
+
 ### Action `set_schedule` (phase C, after SPEC-007)
 ```yaml
 action: terma_moa_blue.set_schedule
@@ -139,22 +154,33 @@ to `d973f2e2` as the device asks for them, then b7; read back and compare.
 
 ## 6. Verification Plan
 
-- [ ] `just py-check`, `just test` (CRC vector, frame round trip, week decode, blocks, slot at / next change, due logic, empty week, out-of-range week)
-- [ ] After deploy: schedule read once, then not again before the interval (debug log); button forces a read; options field works (0 = manual only)
-- [ ] S1: HA calendar matches the app
+- [x] `just py-check`, `just test` (176 tests; CRC vector, frame round trip, week decode, blocks, slot at / next change, due logic, empty week, out-of-range week)
+- [x] After deploy: schedule read once, not again after a restart (cache); button forces a read (012, 013). Options form works (owner); device-page numbers apply at once (Rated Power 120 → 1.81 kWh, 300 → 4.52 kWh, back to 200; owner)
+- [x] S1: decoded program and the HA calendar match the app (owner, 2026-12-10)
 
 ## 7. Step-by-Step Checklist
 
 - [x] **Phase A1:** `schedule.py` + `tests/test_schedule.py` (CRC vector, frames, decode, blocks,
       slot at / next change); `KTX4_BLE.md` schedule section `verified (app)`.
-- [ ] **Phase A2:** `api.read_schedule()` + due logic + interval option + `Store` cache + button; raw frame debug
+- [x] **Phase A2:** (deployed 2026-12-10; captures 012, 013: read OK, header `0xDD`, cache survives restart, button works) `api.read_schedule()` + due logic + interval option + `Store` cache + button; raw frame debug
       log; diagnostic sensors "Early start", "Schedule last read". Deploy; check one read in the log.
-- [ ] **Phase A3:** calendar + "Schedule target now" + "Schedule next change"; deploy; S1.
-- [ ] **Phase A close:** LESSONS + STATUS (phase C stays open until after SPEC-007).
+- [x] **Phase A3:** (deployed 2026-12-10; calendar, target now `off`, next change Fri 07:00 confirmed by the owner) calendar + "Schedule target now" + "Schedule next change"; config `number`
+      entities "Rated power" and "Schedule refresh interval" on the device page (owner request
+      2026-12-10); deploy; S1 on the calendar view.
+- [x] **Phase A close:** LESSONS + STATUS (2026-12-10; phase C stays open until after SPEC-007).
 - [ ] **Phase C:** `set_schedule` action with read-back; S4.
 
 ## 8. Retro
 
-- **Obstacles:**
-- **Root cause & solution:**
-- **Entries added to `docs/LESSONS.md`:**
+Phase A (2026-12-10):
+
+- **Obstacles:** read frames start with `0xDD`, not the upload header `0x55` the spec assumed; the
+  options flow was hard to find for the owner.
+- **Root cause & solution:** the app never checks read frames, so their layout was a guess; reading
+  the app's read path before coding led to a lenient read (log, don't reject), so the first real
+  read worked and capture 012 gave the real header. Settings are also `number` config entities on
+  the device page, writing the same `entry.options`.
+- **Left open:** phase C (upload with read-back) after SPEC-007; schedule sensors can lag a block
+  boundary by one poll (~5 min).
+- **Entries added to `docs/LESSONS.md`:** the app does not validate schedule read frames (read
+  the app's read path before making a check strict); options as config entities on the device page.
