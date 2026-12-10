@@ -92,7 +92,7 @@ No measurement session before implementation. After the deploy of step 2:
 
 ## 7. Step-by-Step Checklist
 
-- [ ] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
+- [x] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
       `decode_clock`, `decode_device_class`; tests from app-source examples; `KTX4_BLE.md` updated.
 - [ ] **Step 2:** `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
       mode flag + raw hex sensors for b4–b8; climate handles timer / antifreeze / error modes.

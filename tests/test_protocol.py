@@ -1,4 +1,4 @@
-"""Golden tests: decode raw bytes from docs/protocol/captures/ and compare with ground truth."""
+"""Decoder tests: capture fixtures (docs/protocol/captures/) and app-source examples."""
 
 from __future__ import annotations
 
@@ -8,10 +8,20 @@ from pathlib import Path
 import pytest
 
 from custom_components.terma_moa_blue.protocol import (
+    ELEMENT_MODES,
+    ERROR_MODES,
+    ROOM_MODES,
+    TIMER_MODES,
+    DeviceClock,
+    KtxDeviceClass,
     KtxMode,
     TemperaturePair,
+    decode_clock,
+    decode_device_class,
     decode_mode,
+    decode_mode_flag,
     decode_temperature_pair,
+    decode_timer,
 )
 
 FIXTURES = sorted((Path(__file__).parent / "fixtures" / "captures").glob("*.json"))
@@ -55,3 +65,87 @@ def test_mode_ignores_trailing_bytes() -> None:
 def test_mode_empty_payload() -> None:
     with pytest.raises(ValueError, match="empty"):
         decode_mode(b"")
+
+
+# Rules below are `verified (app)`: examples follow docs/protocol/APP_ANALYSIS.md.
+
+
+@pytest.mark.parametrize(
+    ("raw", "mode"),
+    [
+        (0, KtxMode.OFF),
+        (1, KtxMode.TIMER_ROOM),
+        (2, KtxMode.TIMER_ELEMENT),
+        (3, KtxMode.TIMER_RETURN_ROOM),
+        (4, KtxMode.TIMER_RETURN_ELEMENT),
+        (9, KtxMode.ANTIFREEZE),
+        (16, KtxMode.ERROR_OVERHEAT),
+        (17, KtxMode.ERROR_THERMISTOR),
+        (18, KtxMode.ERROR_WORK_ON_DRY),
+        (19, KtxMode.ERROR_OPEN_CO),
+    ],
+)
+def test_mode_app_table(raw: int, mode: KtxMode) -> None:
+    assert decode_mode(bytes([raw])) is mode
+
+
+@pytest.mark.parametrize("raw", [10, 15, 20, 0x7F])
+def test_mode_gaps_are_unknown(raw: int) -> None:
+    assert decode_mode(bytes([raw])) is None
+
+
+def test_mode_masks_bit_7() -> None:
+    assert decode_mode(bytes([0x85])) is KtxMode.MANUAL_ROOM
+    assert decode_mode_flag(bytes([0x85])) is True
+    assert decode_mode_flag(bytes([0x05])) is False
+
+
+def test_mode_flag_empty_payload() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        decode_mode_flag(b"")
+
+
+def test_room_and_element_modes_are_disjoint_and_cover_timers() -> None:
+    assert not ROOM_MODES & ELEMENT_MODES
+    assert TIMER_MODES <= ROOM_MODES | ELEMENT_MODES
+    assert not ERROR_MODES & (ROOM_MODES | ELEMENT_MODES)
+
+
+@pytest.mark.parametrize(("hex_", "minutes"), [("1e00", 30), ("f0", 240), ("00", 0)])
+def test_timer_minutes_from_byte_0(hex_: str, minutes: int) -> None:
+    assert decode_timer(bytes.fromhex(hex_)) == minutes
+
+
+def test_timer_empty_payload() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        decode_timer(b"")
+
+
+def test_clock() -> None:
+    assert decode_clock(bytes([1, 22, 48])) == DeviceClock(weekday=1, hour=22, minute=48)
+    assert decode_clock(bytes([7, 0, 0, 0xFF])) == DeviceClock(weekday=7, hour=0, minute=0)
+
+
+@pytest.mark.parametrize("hex_", ["0116", "001630", "081630", "011830", "01163c"])
+def test_clock_invalid(hex_: str) -> None:
+    with pytest.raises(ValueError, match="clock payload"):
+        decode_clock(bytes.fromhex(hex_))
+
+
+@pytest.mark.parametrize(
+    ("hex_", "device_class"),
+    [
+        ("0f", KtxDeviceClass.SECOND),
+        ("ff00", KtxDeviceClass.SECOND),
+        ("00", KtxDeviceClass.FIRST),
+        ("0e", KtxDeviceClass.FIRST),
+        ("f0", KtxDeviceClass.FIRST),
+    ],
+)
+def test_device_class(hex_: str, device_class: KtxDeviceClass) -> None:
+    assert decode_device_class(bytes.fromhex(hex_)) is device_class
+
+
+def test_device_class_empty_payload() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        decode_device_class(b"")

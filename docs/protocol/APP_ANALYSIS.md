@@ -119,7 +119,7 @@ tens; KTX 4 values seen so far have none.
 | 5 | MANUAL_ROOM ("custom") | room | yes |
 | 6 | MANUAL_HEATER | heater | yes (008) |
 | 7 | SCHEDULE_ROOM | room | yes |
-| 8 | SCHEDULE_HEATER | heater | pending owner capture |
+| 8 | SCHEDULE_HEATER | heater | yes (009) |
 | 9 | ANTIFREEZE | — | no |
 | 16 | OVERHEAT (error) | — | no |
 | 17 | THERMISTOR_ERROR | — | no |
