@@ -41,11 +41,12 @@ deploy RESTART="restart":
     dir="$cfg/custom_components"
     echo "Deploying {{integration}} to $HA_SSH:$dir"
     tar -C custom_components --exclude=__pycache__ -cf - {{integration}} \
-      | ssh "${ssh_opts[@]}" "$HA_SSH" "set -e; mkdir -p '$dir'; rm -rf '$dir/{{integration}}'; \
-          tar -C '$dir' -xf -; grep '\"version\"' '$dir/{{integration}}/manifest.json'"
+      | ssh "${ssh_opts[@]}" "$HA_SSH" "set -e; sudo -n mkdir -p '$dir'; sudo -n rm -rf '$dir/{{integration}}'; \
+          sudo -n tar -C '$dir' -o -xf -; grep '\"version\"' '$dir/{{integration}}/manifest.json'"
     if [[ "{{RESTART}}" == "restart" ]]; then
         echo "Restarting Home Assistant core..."
-        ssh "${ssh_opts[@]}" "$HA_SSH" "ha core restart"
+        # A login shell sources /etc/profile.d/homeassistant.sh, which sets SUPERVISOR_TOKEN.
+        ssh "${ssh_opts[@]}" "$HA_SSH" "bash -lc 'ha core restart'"
     else
         echo "Skipped restart."
     fi

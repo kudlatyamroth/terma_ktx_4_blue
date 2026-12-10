@@ -16,8 +16,29 @@ from bleak.exc import BleakError
 from bleak_retry_connector import establish_connection
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import CHAR_ELEMENT_TEMP, CHAR_MODE, CHAR_ROOM_TEMP
-from .protocol import ELEMENT_MODES, ROOM_MODES, KtxMode, decode_mode, decode_temperature_pair
+from .const import (
+    CHAR_CLOCK,
+    CHAR_DIAGNOSTIC,
+    CHAR_ELEMENT_TEMP,
+    CHAR_HEATING_COUNTER,
+    CHAR_MODE,
+    CHAR_ROOM_TEMP,
+    CHAR_TIMER,
+)
+from .protocol import (
+    ELEMENT_MODES,
+    ROOM_MODES,
+    TIMER_MODES,
+    DeviceClock,
+    KtxDeviceClass,
+    KtxMode,
+    decode_clock,
+    decode_device_class,
+    decode_mode,
+    decode_mode_flag,
+    decode_temperature_pair,
+    decode_timer,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,6 +62,18 @@ WRITES_DISABLED = (
 RAW_ROOM = "room"
 RAW_ELEMENT = "element"
 RAW_MODE = "mode"
+RAW_COUNTER = "counter"
+RAW_CLOCK = "clock"
+RAW_TIMER = "timer"
+RAW_DIAGNOSTIC = "diagnostic"
+
+# Read after the basic state in the same connection. A failed read here only drops that value.
+EXTRA_CHARS = {
+    RAW_COUNTER: CHAR_HEATING_COUNTER,
+    RAW_CLOCK: CHAR_CLOCK,
+    RAW_TIMER: CHAR_TIMER,
+    RAW_DIAGNOSTIC: CHAR_DIAGNOSTIC,
+}
 
 
 class TermaMoaBlueDevice:
@@ -56,6 +89,10 @@ class TermaMoaBlueDevice:
         self._current_element_temp: float | None = None
         self._target_element_temp: float | None = None
         self._mode: KtxMode | None = None
+        self._mode_flag: bool | None = None
+        self._timer_minutes: int | None = None
+        self._clock: DeviceClock | None = None
+        self._device_class: KtxDeviceClass | None = None
         # Last raw payload per characteristic (RAW_* keys), for diagnostics and captures.
         self.raw: dict[str, bytes] = {}
 
@@ -98,6 +135,26 @@ class TermaMoaBlueDevice:
     def mode(self) -> KtxMode | None:
         """Return the operating mode, or None if unknown (see raw[RAW_MODE])."""
         return self._mode
+
+    @property
+    def mode_flag(self) -> bool | None:
+        """Bit 7 of the mode byte; meaning unknown (hypothesis: heating right now)."""
+        return self._mode_flag
+
+    @property
+    def timer_remaining(self) -> int | None:
+        """Minutes until the timer ends, only while a timer mode is active."""
+        return self._timer_minutes if self._mode in TIMER_MODES else None
+
+    @property
+    def clock(self) -> DeviceClock | None:
+        """Heater clock (b5)."""
+        return self._clock
+
+    @property
+    def device_class(self) -> KtxDeviceClass | None:
+        """Device class from the diagnostic characteristic (b8)."""
+        return self._device_class
 
     async def _execute_with_connection(
         self, operation: Callable[[BleakClient], Awaitable[None]]
@@ -164,20 +221,22 @@ class TermaMoaBlueDevice:
             raise BleakError(error_msg)
 
     async def update(self) -> None:
-        """Read room, element and mode characteristics and decode them."""
+        """Read the basic state (b1-b3) and the extra characteristics, then decode them."""
 
         async def read_state(client: BleakClient) -> None:
             room = bytes(await client.read_gatt_char(CHAR_ROOM_TEMP))
             element = bytes(await client.read_gatt_char(CHAR_ELEMENT_TEMP))
             mode = bytes(await client.read_gatt_char(CHAR_MODE))
-            self.raw = {RAW_ROOM: room, RAW_ELEMENT: element, RAW_MODE: mode}
-            _LOGGER.debug(
-                "Raw room: %s | element: %s | mode: %s",
-                room.hex(" "),
-                element.hex(" "),
-                mode.hex(" "),
-            )
+            raw = {RAW_ROOM: room, RAW_ELEMENT: element, RAW_MODE: mode}
+            for key, char in EXTRA_CHARS.items():
+                try:
+                    raw[key] = bytes(await client.read_gatt_char(char))
+                except BLE_ERRORS as err:
+                    _LOGGER.warning("Read of %s (%s) failed: %s", key, char, err)
+            self.raw = raw
+            _LOGGER.debug("Raw %s", " | ".join(f"{k}: {v.hex(' ')}" for k, v in raw.items()))
             self._decode(room, element, mode)
+            self._decode_extra(raw)
 
         await self._execute_with_connection(read_state)
 
@@ -195,6 +254,7 @@ class TermaMoaBlueDevice:
             _LOGGER.warning("Element temperature not decoded: %s", err)
         try:
             self._mode = decode_mode(mode)
+            self._mode_flag = decode_mode_flag(mode)
             if self._mode is None:
                 _LOGGER.warning("Unknown mode byte: 0x%02x", mode[0])
         except ValueError as err:
@@ -208,6 +268,29 @@ class TermaMoaBlueDevice:
             self._target_element_temp,
             self._mode.name if self._mode is not None else None,
         )
+
+    def _decode_extra(self, raw: dict[str, bytes]) -> None:
+        """Decode the extra reads; a missing or malformed payload clears that value."""
+        self._timer_minutes = self._try_decode(raw, RAW_TIMER, decode_timer)
+        self._clock = self._try_decode(raw, RAW_CLOCK, decode_clock)
+        self._device_class = self._try_decode(raw, RAW_DIAGNOSTIC, decode_device_class)
+        _LOGGER.debug(
+            "Decoded timer %s min, clock %s, device class %s",
+            self._timer_minutes,
+            self._clock,
+            self._device_class,
+        )
+
+    @staticmethod
+    def _try_decode[T](raw: dict[str, bytes], key: str, decode: Callable[[bytes], T]) -> T | None:
+        data = raw.get(key)
+        if data is None:
+            return None
+        try:
+            return decode(data)
+        except ValueError as err:
+            _LOGGER.warning("%s not decoded: %s", key, err)
+            return None
 
     # --- Writes: blocked until the KTX 4 write protocol is verified -------------------------
 

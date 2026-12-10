@@ -6,10 +6,18 @@ import asyncio
 
 import pytest
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.terma_moa_blue.api import TermaMoaBlueDevice
-from custom_components.terma_moa_blue.protocol import KtxMode
+from custom_components.terma_moa_blue.const import (
+    CHAR_CLOCK,
+    CHAR_ELEMENT_TEMP,
+    CHAR_MODE,
+    CHAR_ROOM_TEMP,
+    CHAR_TIMER,
+)
+from custom_components.terma_moa_blue.protocol import DeviceClock, KtxDeviceClass, KtxMode
 
 
 def _device() -> TermaMoaBlueDevice:
@@ -54,3 +62,75 @@ def test_unknown_mode_is_none() -> None:
 def test_writes_are_blocked(call) -> None:
     with pytest.raises(HomeAssistantError, match="not verified"):
         asyncio.run(call(_device()))
+
+
+EXTRA = {
+    "counter": bytes.fromhex("00000102"),
+    "clock": bytes([3, 7, 5]),
+    "timer": bytes.fromhex("1e00"),
+    "diagnostic": bytes.fromhex("0f00"),
+}
+
+
+def test_decode_extra_reads() -> None:
+    device = _device()
+    device._decode(bytes.fromhex("00ef012c"), bytes.fromhex("0213012c"), bytes.fromhex("81"))
+    device._decode_extra(EXTRA)
+    assert device.mode is KtxMode.TIMER_ROOM
+    assert device.mode_flag is True
+    assert device.timer_remaining == 30
+    assert device.clock == DeviceClock(weekday=3, hour=7, minute=5)
+    assert device.device_class is KtxDeviceClass.SECOND
+    assert device.room_setpoint == 30.0  # timer room mode uses the room target
+
+
+def test_timer_remaining_only_in_timer_modes() -> None:
+    device = _device()
+    device._decode(bytes.fromhex("00ef012c"), bytes.fromhex("0213012c"), bytes.fromhex("05"))
+    device._decode_extra(EXTRA)
+    assert device.mode_flag is False
+    assert device.timer_remaining is None
+
+
+def test_missing_or_malformed_extra_reads_clear_values() -> None:
+    device = _device()
+    device._decode_extra(EXTRA)
+    device._decode_extra({"clock": bytes([9, 7, 5])})
+    assert device.clock is None
+    assert device.device_class is None
+
+
+class _FakeClient:
+    """Answers reads from a table; a missing characteristic raises BleakError."""
+
+    def __init__(self, values: dict[str, bytes]) -> None:
+        self.values = values
+
+    async def read_gatt_char(self, char: str) -> bytearray:
+        if char not in self.values:
+            raise BleakError(f"characteristic {char} not found")
+        return bytearray(self.values[char])
+
+
+def test_update_survives_failed_extra_read() -> None:
+    device = _device()
+    client = _FakeClient(
+        {
+            CHAR_ROOM_TEMP: bytes.fromhex("00ef012c"),
+            CHAR_ELEMENT_TEMP: bytes.fromhex("0213012c"),
+            CHAR_MODE: bytes.fromhex("02"),
+            CHAR_TIMER: bytes.fromhex("0a00"),
+            CHAR_CLOCK: bytes([1, 22, 48]),
+        }
+    )
+
+    async def run_directly(operation) -> None:
+        await operation(client)
+
+    device._execute_with_connection = run_directly  # type: ignore[method-assign]
+    asyncio.run(device.update())
+    assert device.mode is KtxMode.TIMER_ELEMENT
+    assert device.timer_remaining == 10
+    assert device.clock == DeviceClock(weekday=1, hour=22, minute=48)
+    assert device.device_class is None
+    assert set(device.raw) == {"room", "element", "mode", "timer", "clock"}

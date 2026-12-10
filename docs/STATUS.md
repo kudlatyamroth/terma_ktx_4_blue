@@ -9,7 +9,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | SPEC-002 | ESP32 / ESPHome pairing guide | 📝 Draft, owner answers collected, awaiting approval |
 | SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | ✅ Complete (2026-12-10); step 6 ships with the next deploy |
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
-| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | ✅ Approved (2026-12-10), not started |
+| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | 🚧 In progress: steps 1–2 coded, deployed; E1 done (captures 010, 011, counter decoded) → step 3 (energy) next |
 | SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (after SPEC-006) |
 | SPEC-005 | Weekly schedule (read / calendar / write) + clock sync | 📝 Draft, awaiting approval |
 
@@ -19,6 +19,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 - One-time pairing from an ESP32 (ESPHome `ble_client`, passkey `123456`, MITM) **did** work; see `docs/esphome/ktx4-pairing.yaml`. After pairing the `ble_client` blocks were removed and the HA Terma integration connected.
 - Advertised name `KTX4 Blue TERMA`; pairing mode = hold power 3–5 s (BT LED blinks slowly); only one BLE connection at a time.
 - Owner's proxy: SMLIGHT SLZB-06mg24 with the vendor ESPHome Bluetooth package, ESPHome 2026.11.2.
+- Owner's radiator: 960 × 200 mm, painted (metallic black), 200 W at 75/65/20 → heating element **200 W** per Terma's selection table (painted 960 × 200 = 200 W; galvanic finish would be 120 W). Not measured with a wattmeter.
 - Values decoded correctly since v1.1.0 (big-endian / 10, 1-byte mode); see `docs/protocol/KTX4_BLE.md`.
 
 ## Owner Decisions

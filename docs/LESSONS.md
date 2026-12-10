@@ -39,6 +39,10 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
   - *Context:* the BlueLine app reads temperatures as `hi*255 + lo` and rounds to whole degrees, while it writes standard big-endian `value*10`. The gist copied the read bug.
   - *Rule:* trust the app's **write** encoders and enums; check its **read** decoders against captures. Rules fully defined by the app are `verified (app)` in `KTX4_BLE.md` (owner decision 2026-12-10): implement them without waiting for captures, keep a raw diagnostic sensor, and capture only when HA disagrees with the device.
 
+- **Key icons from the manual are lost in the PDF text (2026-12-10, SPEC-006)**
+  - *Symptom:* the agent named "the timer key" for the heating counter from the extracted text, which only says "press and hold the key [icon]"; the same key also starts a timer (short press) and resets the counter (long hold).
+  - *Rule / Fix:* check key icons by rendering the PDF page (Read with `pages`), not from extracted text; in owner instructions spell out short press / hold / long hold effects. Counter = TIMER key (pp. 16–18).
+
 ## 3. Home Assistant Integration
 
 - **Debug logging does not need a restart**
@@ -65,6 +69,12 @@ _(empty)_
   - *Rule / Fix:* assign mutable `_attr_*` lists in `__init__`.
 
 ## 4. Tooling
+
+- **`just deploy`: `/config` belongs to root, the SSH add-on user does not (2026-12-10)**
+  - *Symptom:* `rm: can't remove '/config/custom_components/terma_moa_blue/…': Permission denied`.
+  - *Root Cause:* the SSH add-on logs in as `hassio` (uid 1000); the integration files were owned by `root`.
+  - *Rule / Fix:* remote commands run through `sudo -n` (passwordless for `wheel`), BusyBox `tar -o` so files stay `root`-owned.
+  - *Also:* `ha core restart` over a non-interactive SSH command fails with `unauthorized: missing or invalid API token`; `SUPERVISOR_TOKEN` comes from `/etc/profile.d/homeassistant.sh`, so run it as `bash -lc 'ha core restart'` (not via `sudo`).
 
 - **Python version: one source in `pyproject.toml` (owner decision 2026-12-09, SPEC-003)**
   - *Context:* `uv sync` may build `.venv` on any installed Python satisfying `requires-python = ">=3.14.2"` (e.g. 3.15).

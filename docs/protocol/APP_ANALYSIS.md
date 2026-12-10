@@ -82,11 +82,13 @@ which UI the app shows). Our unit: to capture.
 
 ## Owner's manual (KTX 4 Blue, Polish edition, Terma 2024-02-08)
 
+PDF: https://termaheat.pl/sites/default/files/download/mgke-670_20240208_cibto_1.pdf
+
 - Local mode: 5 temperature levels; heater 30–60 °C, room 15–30 °C. Factory default = heater
   sensor; the built-in room sensor is enabled from the app; an external Bluetooth room sensor is
   supported.
 - Local timer ("dryer"): 1–4 h in full hours, display shows "H".
-- Heating-time counter: shows real heating time (`E hh-mm`); energy = hours × rated power.
+- Heating-time counter (p. 18): press and hold the TIMER key (clock icon; a short press starts a 1H timer) → `E hh-mm` = real heating time since the last reset; keep holding until `E 00-00` → reset. Energy = hours × rated power.
   Likely what b4 POWER_CONSUMPTION exposes (to verify).
 - Anti-freeze: when off but powered and the sensor drops below 6 °C, it heats; display alternates A/F.
 - BLE name "Terma Wireless" in the manual (our unit advertises `KTX4 Blue TERMA`), authorisation

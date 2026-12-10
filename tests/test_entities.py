@@ -21,14 +21,27 @@ CAPTURES = {
     "004-off": ("00f000f0", "020b00f0", "00"),
     "007-manual-room-heating": ("00d7012c", "0161012c", "05"),
     "008-manual-element": ("00db01f4", "01ad01f4", "06"),
+    # app-source examples (no capture yet)
+    "app-timer-room": ("00d7012c", "0161012c", "81"),
+    "app-timer-return-element": ("00db01f4", "01ad01f4", "04"),
+    "app-antifreeze": ("003c00f0", "005000f0", "09"),
+    "app-error-overheat": ("00f000f0", "033400f0", "10"),
+}
+
+EXTRA = {
+    "counter": bytes.fromhex("00000102"),
+    "clock": bytes([1, 22, 48]),
+    "timer": bytes.fromhex("1e00"),
+    "diagnostic": bytes.fromhex("00"),
 }
 
 
 def _coordinator(capture: str) -> TermaMoaBlueCoordinator:
     device = TermaMoaBlueDevice(BLEDevice("AA:BB:CC:DD:EE:FF", "KTX4 Blue TERMA", None))
     room, element, mode = (bytes.fromhex(h) for h in CAPTURES[capture])
-    device.raw = {"room": room, "element": element, "mode": mode}
+    device.raw = {"room": room, "element": element, "mode": mode, **EXTRA}
     device._decode(room, element, mode)
+    device._decode_extra(device.raw)
     return cast(TermaMoaBlueCoordinator, SimpleNamespace(device=device))
 
 
@@ -43,6 +56,10 @@ def _sensor_values(capture: str) -> dict[str, object]:
         ("002-schedule-room", HVACMode.HEAT, HVACMode.OFF),
         ("003-manual-room", HVACMode.HEAT, HVACMode.OFF),
         ("004-off", HVACMode.OFF, HVACMode.OFF),
+        ("app-timer-room", HVACMode.HEAT, HVACMode.OFF),
+        ("app-timer-return-element", HVACMode.OFF, HVACMode.HEAT),
+        ("app-antifreeze", HVACMode.OFF, HVACMode.OFF),
+        ("app-error-overheat", HVACMode.OFF, HVACMode.OFF),
     ],
 )
 def test_climate_hvac_mode(capture: str, room_mode: HVACMode, element_mode: HVACMode) -> None:
@@ -104,3 +121,38 @@ def test_element_climate_heats_in_element_mode() -> None:
     assert element.hvac_mode is HVACMode.HEAT
     assert element.native_current_temperature == 42.9
     assert element.hvac_action is HVACAction.HEATING
+
+
+def test_sensors_timer_room_mode() -> None:
+    values = _sensor_values("app-timer-room")
+    assert values["operating_mode"] == "timer_room"
+    assert values["mode_flag"] == 1
+    assert values["timer_remaining"] == 30
+    assert values["target_room_temperature"] == 30.0
+    assert values["device_clock"] == "Mon 22:48"
+    assert values["device_class"] == "first"
+    assert values["raw_counter"] == "00 00 01 02"
+    assert values["raw_timer"] == "1e 00"
+
+
+def test_sensors_outside_timer_mode() -> None:
+    values = _sensor_values("003-manual-room")
+    assert values["timer_remaining"] is None
+    assert values["mode_flag"] == 0
+
+
+@pytest.mark.parametrize(
+    ("capture", "mode"),
+    [("app-antifreeze", "antifreeze"), ("app-error-overheat", "error_overheat")],
+)
+def test_mode_sensor_special_modes(capture: str, mode: str) -> None:
+    assert _sensor_values(capture)["operating_mode"] == mode
+
+
+def test_unknown_mode_sensor_masks_bit_7() -> None:
+    coordinator = _coordinator("004-off")
+    device = coordinator.device
+    device.raw["mode"] = bytes([0xA1])
+    device._decode(device.raw["room"], device.raw["element"], device.raw["mode"])
+    mode_sensor = next(d for d in SENSORS if d.key == "operating_mode")
+    assert TermaMoaBlueSensor(coordinator, mode_sensor).native_value == "unknown_33"

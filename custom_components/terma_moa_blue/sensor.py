@@ -12,28 +12,59 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import RAW_ELEMENT, RAW_MODE, RAW_ROOM, TermaMoaBlueDevice
+from .api import (
+    RAW_CLOCK,
+    RAW_COUNTER,
+    RAW_DIAGNOSTIC,
+    RAW_ELEMENT,
+    RAW_MODE,
+    RAW_ROOM,
+    RAW_TIMER,
+    TermaMoaBlueDevice,
+)
 from .const import DOMAIN
 from .coordinator import TermaMoaBlueCoordinator
 from .entity import TermaEntity
+from .protocol import MODE_MASK
+
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 @dataclass(frozen=True, kw_only=True)
 class TermaSensorDescription(SensorEntityDescription):
     """Sensor description with a value getter on the device."""
 
-    value_fn: Callable[[TermaMoaBlueDevice], float | str | None]
+    value_fn: Callable[[TermaMoaBlueDevice], float | int | str | None]
 
 
 def _mode_value(device: TermaMoaBlueDevice) -> str | None:
     if device.mode is not None:
         return device.mode.name.lower()
     raw = device.raw.get(RAW_MODE)
-    return f"unknown_{raw[0]}" if raw else None
+    return f"unknown_{raw[0] & MODE_MASK}" if raw else None
+
+
+def _clock_value(device: TermaMoaBlueDevice) -> str | None:
+    clock = device.clock
+    if clock is None:
+        return None
+    return f"{WEEKDAYS[clock.weekday - 1]} {clock.hour:02d}:{clock.minute:02d}"
+
+
+def _mode_flag_value(device: TermaMoaBlueDevice) -> int | None:
+    return None if device.mode_flag is None else int(device.mode_flag)
+
+
+def _diagnostic(
+    key: str, name: str, icon: str, fn: Callable[[TermaMoaBlueDevice], str | int | None]
+):
+    return TermaSensorDescription(
+        key=key, name=name, icon=icon, entity_category=EntityCategory.DIAGNOSTIC, value_fn=fn
+    )
 
 
 def _raw_value(key: str) -> Callable[[TermaMoaBlueDevice], str | None]:
@@ -71,27 +102,30 @@ SENSORS: tuple[TermaSensorDescription, ...] = (
     TermaSensorDescription(
         key="operating_mode", name="Operating Mode", icon="mdi:cog", value_fn=_mode_value
     ),
+    TermaSensorDescription(
+        key="timer_remaining",
+        name="Timer Remaining",
+        icon="mdi:timer-outline",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        value_fn=lambda d: d.timer_remaining,
+    ),
+    _diagnostic("device_clock", "Heater Clock", "mdi:clock-outline", _clock_value),
+    _diagnostic(
+        "device_class", "Device Class", "mdi:information-outline", lambda d: d.device_class
+    ),
+    _diagnostic("mode_flag", "Mode Bit 7", "mdi:flag-outline", _mode_flag_value),
     # Raw payloads for captures (docs/protocol/captures/), hex with spaces.
-    TermaSensorDescription(
-        key="raw_room",
-        name="Raw Room Payload",
-        icon="mdi:hexadecimal",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=_raw_value(RAW_ROOM),
+    _diagnostic("raw_room", "Raw Room Payload", "mdi:hexadecimal", _raw_value(RAW_ROOM)),
+    _diagnostic("raw_element", "Raw Element Payload", "mdi:hexadecimal", _raw_value(RAW_ELEMENT)),
+    _diagnostic("raw_mode", "Raw Mode Payload", "mdi:hexadecimal", _raw_value(RAW_MODE)),
+    _diagnostic(
+        "raw_counter", "Raw Heating Counter Payload", "mdi:hexadecimal", _raw_value(RAW_COUNTER)
     ),
-    TermaSensorDescription(
-        key="raw_element",
-        name="Raw Element Payload",
-        icon="mdi:hexadecimal",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=_raw_value(RAW_ELEMENT),
-    ),
-    TermaSensorDescription(
-        key="raw_mode",
-        name="Raw Mode Payload",
-        icon="mdi:hexadecimal",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=_raw_value(RAW_MODE),
+    _diagnostic("raw_clock", "Raw Clock Payload", "mdi:hexadecimal", _raw_value(RAW_CLOCK)),
+    _diagnostic("raw_timer", "Raw Timer Payload", "mdi:hexadecimal", _raw_value(RAW_TIMER)),
+    _diagnostic(
+        "raw_diagnostic", "Raw Diagnostic Payload", "mdi:hexadecimal", _raw_value(RAW_DIAGNOSTIC)
     ),
 )
 

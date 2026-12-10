@@ -29,10 +29,10 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | `d97352b1-…` | read (write unverified) | 4 | Room temp `[cur_hi, cur_lo, tgt_hi, tgt_lo]` | verified (length + layout, 001–005) |
 | `d97352b2-…` | read (write unverified) | 4 | Element temp `[cur_hi, cur_lo, tgt_hi, tgt_lo]` | verified (length + layout, 001–005) |
 | `d97352b3-…` | read (write unverified) | **1** | Mode `[mode]` (MOA code assumed 4 bytes) | verified length (005, first direct read) |
-| `d97352b4-…` | read, write | 4 (app) | Heating-time counter (app: POWER_CONSUMPTION); reset = write `00 00 00 00` | unverified (layout not in the app) |
+| `d97352b4-…` | read, write | **8** (read, 010); app resets with 4 × `00` | Heating-time counter (app: POWER_CONSUMPTION) | verified bytes 0–3 (010, 011) |
 | `d97352b5-…` | read, write | 3 (app) | Clock `[weekday, hour, minute]` | verified (app) |
-| `d97352b6-…` | read, write | ? | Timer; write `[0x00, minutes]` | verified (app) |
-| `d97352b8-…` | read | ? | Diagnostic; byte 0 = device class | verified (app) |
+| `d97352b6-…` | read, write | 2 (010) | Timer; write `[0x00, minutes]` | verified (app) |
+| `d97352b8-…` | read | 44 (010) | Diagnostic; byte 0 = device class; bytes 28–31 look like target/element temp, 38–40 and 43 grow per connection (010) | verified (app) for byte 0, rest unverified |
 
 ## Field Decoding
 
@@ -43,9 +43,10 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | Element current | b2 | 0–1 | `uint16 BE / 10` | ? | hypothesis (rises while heating, falls when off; 008: 42.9 vs app 45 while heating ~1.5 °C/min, read times not aligned) | 001–009 |
 | Element target | b2 | 2–3 | `uint16 BE / 10`; real setpoint only in element modes; **in room modes mirrors the room target** (element 35.3 > 30.0 in 007) | **30–60** (app; owner 2026-12-10) | **verified** (50.0 = app in 008; mirroring 001–007) | 001–009 |
 | Mode | b3 | 0, `& 0x7F` (as the app) | `0` off, `1`/`2` timer room/heater (turn off at the end), `3`/`4` timer room/heater returning to the previous mode (app: "dryer"), `5` manual room ("custom"), `6` manual heater, `7`/`8` schedule room/heater, `9` antifreeze, `16`–`19` errors (`APP_ANALYSIS.md`) | | **verified** for `0`, `5`, `6`, `7`, `8` (captures); the rest: **verified (app)** | 001–009 |
-| Mode flag | b3 | 0, bit 7 | `raw >> 7`; meaning unknown (candidate: heating right now) | | hypothesis (diagnostic only) | — |
-| Heating-time counter | b4 | 0–3 | ? (manual: real heating time `E hh-mm`) | | unverified → capture E1 (SPEC-006) | — |
-| Clock | b5 | 0–2 | weekday `1`=Mon … `7`=Sun, hour, minute | 1–7, 0–23, 0–59 | verified (app) | — |
+| Mode flag | b3 | 0, bit 7 | `raw >> 7`; meaning unknown; **not** "heating now" (0 while heating in 010) | | unverified (diagnostic only) | 010 |
+| Heating counter A | b4 | 0–3 | `uint32 BE` **seconds of heating since the last reset, in 300 s steps** (52132 = 14 h 28 min) | | **verified** (only 0 / +300 steps; +300 per ~5 min of continuous heating in 010, every other poll while cycling in 011) | 010, 011 |
+| Heating counter B | b4 | 4–7 | `uint32 BE`, constant 46256 in room **and** element modes; meaning unknown (previous period? total before reset?) | | unverified | 010, 011 |
+| Clock | b5 | 0–2 | weekday `1`=Mon … `7`=Sun, hour, minute | 1–7, 0–23, 0–59 | verified (app); HA matches the heater (owner, 2026-12-10) | — |
 | Timer remaining | b6 | 0 | minutes to the end | 0–240 | verified (app) | — |
 | Device class | b8 | 0 | low nibble `0xF` → "second", else "first" | | verified (app) | — |
 
@@ -89,3 +90,5 @@ and whether modes are `0/5/6/7/8` (gist, KTX4) or `0x20/0x21` (MOA code).
 - 2026-12-09: Official app decompiled (`APP_ANALYSIS.md`): full mode table, write sequences, extra characteristics b4–b8, app read uses ×255 + rounding (display bug).
 - 2026-12-10: Owner decision: the BlueLine app source counts as evidence → status `verified (app)` for rules it fully defines; captures still win on conflict. Mode values 1–4, 9, 16–19 and the MAC prefix moved from "app source" to `verified (app)`.
 - 2026-12-10: SPEC-006 step 1 → full mode table with `& 0x7F`, mode flag (bit 7, hypothesis); b4/b5/b6/b8 added: clock, timer, device class `verified (app)`, b4 layout unverified.
+- 2026-12-10: Capture 010 → b4 is 8 bytes: counter A (bytes 0–3) grows +300 per ~5.3 min of heating (seconds, minute steps; hypothesis), counter B constant; mode bit 7 = 0 while heating; b6 2 bytes; b8 44 bytes.
+- 2026-12-10: Capture 011 → counter A moves only in 300 s steps (0/+300 per poll while cycling at 55 °C) → seconds in 5-min steps, verified with 010; counter B constant in element mode too.

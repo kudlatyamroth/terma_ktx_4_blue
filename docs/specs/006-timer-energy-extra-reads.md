@@ -53,7 +53,7 @@ Evidence per field (goes into `KTX4_BLE.md`):
 | Timer remaining | b6 | byte 0 = minutes to the end | verified (app) |
 | Clock | b5 | `[weekday 1=Mon..7=Sun, hour, minute]` | verified (app) |
 | Device class | b8 | byte 0 low nibble `0xF` → "second", else "first" | verified (app) |
-| Heating-time counter | b4 | 4 bytes, layout not in the app | unverified → raw until capture E1 |
+| Heating-time counter | b4 | 8 bytes; bytes 0–3 = `uint32 BE` seconds of heating in 300 s steps; bytes 4–7 unknown | verified bytes 0–3 (captures 010, 011 = E1) |
 
 ### Mode byte
 `mode = raw & 0x7F` (as the app); `mode_flag = raw >> 7` as a diagnostic sensor.
@@ -70,8 +70,10 @@ is SPEC-005 phase B.
 
 ### Heating-time counter (b4)
 Raw diagnostic sensor now. Manual: real heating time since the last reset, shown as `E hh-mm`
-(long press of the timer key). One look at the display next to the raw sensor (E1) should give the
-layout; then energy (kWh) = heating hours × rated power / 1000 as a `TOTAL_INCREASING` sensor for
+(press and hold the TIMER key; holding longer resets it to `E 00-00`). On the owner's unit a long
+press shows nothing (2026-12-10), so the layout comes from the **history of the raw sensor** (E1):
+which bytes grow, and by how much per minute of heating (1/min → minutes, 60/min → seconds, …).
+Then energy (kWh) = heating hours × rated power / 1000 as a `TOTAL_INCREASING` sensor for
 the Energy dashboard (a reset on the device is handled by `TOTAL_INCREASING`).
 
 ## 5. Owner Checks
@@ -80,24 +82,24 @@ No measurement session before implementation. After the deploy of step 2:
 
 | # | When | Do | Record |
 | :--- | :--- | :--- | :--- |
-| E1 | **needed for step 3** | long-press the timer key on the heater (`E hh-mm`) | display value + raw b4 sensor from HA at the same time |
-| E2 | optional, later | repeat E1 after ≥ 1 h of heating | same — confirms the layout |
+| E1 | **needed for step 3** | let the heater heat for a few hours (e.g. manual heater 50 °C); HA polls every 5 min | from HA history: values of **Raw Heating Counter Payload** with times, plus **Mode Bit 7** and element temperature over the same period |
+| E2 | optional, later | a second period (e.g. next day), ideally including time when the heater was on but not heating | same — confirms the rate and whether idle time counts |
 | C1 | only if HA looks wrong | timer, clock or mode in HA disagrees with the app/display | what HA shows, what the app/display shows, raw sensor value |
 
 ## 6. Verification Plan
 
 - [ ] `just py-check`, `just test`
 - [ ] After deploy: timer, clock and mode in HA match the app at a glance (C1 only if not)
-- [ ] E1 → b4 decoding `hypothesis`; E2 (or a second E1 later) → `verified`; energy = hours × rated power
+- [ ] E1 → b4 decoding `hypothesis` (growth rate vs heating time); E2 → `verified`; energy = hours × rated power
 
 ## 7. Step-by-Step Checklist
 
 - [x] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
       `decode_clock`, `decode_device_class`; tests from app-source examples; `KTX4_BLE.md` updated.
-- [ ] **Step 2:** `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
+- [~] **Step 2:** (code done and deployed 2026-12-10; E1 pending) `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
       mode flag + raw hex sensors for b4–b8; climate handles timer / antifreeze / error modes.
       Deploy; owner does E1.
-- [ ] **Step 3:** decode b4 from E1; options flow with rated power (120–1000 W); energy sensor.
+- [ ] **Step 3:** decode b4 from E1 (raw sensor history); options flow with rated power (120–1000 W); energy sensor.
 - [ ] **Step 4:** LESSONS + STATUS, close.
 
 ## 8. Retro
