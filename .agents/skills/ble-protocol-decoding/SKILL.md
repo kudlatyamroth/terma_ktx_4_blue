@@ -24,12 +24,19 @@ records the results and turns them into spec entries, fixtures and code.
 6. **Confirm** with at least two more captures at different values → status `verified`.
    A contradicting capture sends the field back to `hypothesis` (log it in the spec change log).
 
+**Shortcut — app source as evidence (owner decision 2026-12-10):** when the decompiled BlueLine app
+(`docs/protocol/APP_ANALYSIS.md`) fully defines a rule (layout, enum, write payload), the field is
+`verified (app)` without captures: implement it directly and keep a raw diagnostic sensor next to
+it. Run the capture loop only when HA shows something that disagrees with the device or the app,
+or when the app does not define the rule. Captures beat the app when they disagree.
+
 ## 2. From Spec to Code
 
 1. Decoding lives in a pure module `protocol.py` (no Home Assistant imports):
    `decode_<char>(data: bytes) -> <Dataclass>` and `encode_<action>(...) -> bytes`.
 2. For every capture, add a fixture `tests/fixtures/captures/NNN-<slug>.json`:
-   `{"char": "b2", "hex": "...", "expected": {...}}`.
+   `{"char": "b2", "hex": "...", "expected": {...}}`. For `verified (app)` fields without a
+   capture, test the rule with examples taken from the app source (unit tests, not capture fixtures).
 3. Write or extend the golden test first (it must fail on the old decoder), then fix `protocol.py`.
 4. `api.py` only moves bytes and calls `protocol.py`; it logs raw hex at debug level for every read.
 5. Only `verified` fields drive entities. `hypothesis` fields may be exposed as diagnostic

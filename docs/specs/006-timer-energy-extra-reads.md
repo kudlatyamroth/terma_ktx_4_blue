@@ -1,6 +1,6 @@
 # SPEC-006: Timer, heating-time counter, full mode table, extra raw reads (read-only)
 
-- **Status:** Draft
+- **Status:** Approved (2026-12-10; revised the same day: app source as evidence)
 - **Date Created:** 2026-12-10
 - **Area:** Protocol, Integration code
 - **Related:** `docs/protocol/APP_ANALYSIS.md`, SPEC-003 (done), SPEC-005 (schedule)
@@ -19,8 +19,13 @@ timer countdown and energy use. Starting/stopping the timer is a write → belon
 ## 2. Non-Negotiables Checklist
 
 - [ ] Only reads. No BLE writes.
-- [ ] New fields start as raw diagnostic sensors; decoded entities only after captures confirm them.
-- [ ] Fixtures for every capture; `protocol.py` stays pure.
+- [ ] Evidence = app source (owner decision 2026-12-10, `AGENTS.md` rule 3): rules fully defined by
+      `APP_ANALYSIS.md` are `verified (app)` and drive entities directly, without waiting for captures.
+- [ ] Every new characteristic also gets a raw hex diagnostic sensor, so a wrong decode can be
+      checked against the device without a code change.
+- [ ] What the app does not define (b4 layout, bit 7 of b3) stays raw until a capture explains it.
+- [ ] Tests: app-source examples for `verified (app)` rules, capture fixtures 001–009 still pass;
+      `protocol.py` stays pure.
 - [ ] `just py-check` clean.
 
 ## 3. Affected Files
@@ -39,49 +44,61 @@ timer countdown and energy use. Starting/stopping the timer is a write → belon
 
 ## 4. Technical Design
 
+Evidence per field (goes into `KTX4_BLE.md`):
+
+| Field | Char | Rule | Status |
+| :--- | :--- | :--- | :--- |
+| Mode | b3 | `raw & 0x7F` → full table 0–9, 16–19 | `0`,`5`–`8` verified (captures), rest verified (app) |
+| Mode flag | b3 bit 7 | `raw >> 7`, meaning unknown (candidate: heating now) | hypothesis → raw diagnostic only |
+| Timer remaining | b6 | byte 0 = minutes to the end | verified (app) |
+| Clock | b5 | `[weekday 1=Mon..7=Sun, hour, minute]` | verified (app) |
+| Device class | b8 | byte 0 low nibble `0xF` → "second", else "first" | verified (app) |
+| Heating-time counter | b4 | 4 bytes, layout not in the app | unverified → raw until capture E1 |
+
 ### Mode byte
-`mode = raw & 0x7F` (as the app); `mode_flag = raw >> 7` exposed as diagnostic to learn its meaning
-(candidate: heating relay on — compare with the heating icon on the display).
-Unknown values keep `unknown_<n>`.
+`mode = raw & 0x7F` (as the app); `mode_flag = raw >> 7` as a diagnostic sensor.
+Unknown values keep `unknown_<n>`. Timer modes count as room (`1`, `3`) / heater (`2`, `4`) modes in
+`climate.py`; antifreeze (`9`) and errors (`16`–`19`) → `OFF`, `hvac_action` `OFF`, mode sensor shows
+the name (`antifreeze`, `error_e1`, …).
 
 ### Timer (b6)
-App: write `[0x00, minutes]`, read byte 0 = minutes to the end (hypothesis: that is the low byte of
-a 16-bit value, since 240 fits in one byte). Sensor "Timer remaining" shows minutes in timer modes
-(`1`, `2`) and `None` otherwise.
+Sensor "Timer remaining" (min) = byte 0 in timer modes (`1`–`4`), `None` otherwise.
+
+### Clock (b5), device class (b8)
+Diagnostic sensors: clock as text "Mon 22:48", device class `first` / `second`. Clock sync (a write)
+is SPEC-005 phase B.
 
 ### Heating-time counter (b4)
-Hypothesis from the manual: hours and minutes of real heating since the last reset (display long
-press `E hh-mm`). Layout unknown → raw first, then decode from captures. Energy (kWh) =
-heating hours × rated power / 1000, as a `TOTAL_INCREASING` sensor so the HA Energy dashboard can
-use it. A counter reset on the device is handled by `TOTAL_INCREASING`.
+Raw diagnostic sensor now. Manual: real heating time since the last reset, shown as `E hh-mm`
+(long press of the timer key). One look at the display next to the raw sensor (E1) should give the
+layout; then energy (kWh) = heating hours × rated power / 1000 as a `TOTAL_INCREASING` sensor for
+the Energy dashboard (a reset on the device is handled by `TOTAL_INCREASING`).
 
-### Clock (b5), diagnostics (b8)
-Read-only raw sensors now (`[weekday, hour, minute]` decoded as text "Mon 22:48"); clock sync is SPEC-005 phase B.
+## 5. Owner Checks
 
-## 5. Owner Measurements Needed
+No measurement session before implementation. After the deploy of step 2:
 
-| # | Do | Record |
-| :--- | :--- | :--- |
-| T1 | in the app start a timer: 30 min, room temperature | raw b3 (expect `01`), raw b6; again ~10 min later |
-| T2 | in the app start a timer with "return to previous mode" at the end (if offered), then separately a local timer: short press of the timer key on the heater (1H) | raw b3 for each (app: expect `03`/`04`; local: unknown), raw b6 |
-| E1 | long-press the timer key on the heater (shows `E hh-mm`) at the time of an HA poll | display value + raw b4 |
-| E2 | after ≥ 1 h of heating, repeat E1 | display value + raw b4 |
-| F1 | note when the heating icon on the display is lit vs not | raw b3 bit 7 at the same time |
+| # | When | Do | Record |
+| :--- | :--- | :--- | :--- |
+| E1 | **needed for step 3** | long-press the timer key on the heater (`E hh-mm`) | display value + raw b4 sensor from HA at the same time |
+| E2 | optional, later | repeat E1 after ≥ 1 h of heating | same — confirms the layout |
+| C1 | only if HA looks wrong | timer, clock or mode in HA disagrees with the app/display | what HA shows, what the app/display shows, raw sensor value |
 
 ## 6. Verification Plan
 
 - [ ] `just py-check`, `just test`
-- [ ] T1/T2 → timer modes + b6 decoding `verified`
-- [ ] E1/E2 → b4 decoding `verified`; energy sensor matches hours × rated power
+- [ ] After deploy: timer, clock and mode in HA match the app at a glance (C1 only if not)
+- [ ] E1 → b4 decoding `hypothesis`; E2 (or a second E1 later) → `verified`; energy = hours × rated power
 
 ## 7. Step-by-Step Checklist
 
-- [ ] **Step 1:** full mode table + bit-7 masking + mode flag; a target of `00 00` means "no active
-      setpoint" → `None` (capture 009, schedule off-slot) (tests from app table and fixtures 001–009).
-- [ ] **Step 2:** read b4, b5, b6, b8 with raw diagnostic sensors; deploy; captures T1, T2, E1, F1.
-- [ ] **Step 3:** decode timer + clock (+ mode flag if F1 is clear); captures confirm.
-- [ ] **Step 4:** decode heating counter (E1, E2); options flow with rated power; energy sensor.
-- [ ] **Step 5:** LESSONS + STATUS, close.
+- [ ] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
+      `decode_clock`, `decode_device_class`; tests from app-source examples; `KTX4_BLE.md` updated.
+- [ ] **Step 2:** `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
+      mode flag + raw hex sensors for b4–b8; climate handles timer / antifreeze / error modes.
+      Deploy; owner does E1.
+- [ ] **Step 3:** decode b4 from E1; options flow with rated power (120–1000 W); energy sensor.
+- [ ] **Step 4:** LESSONS + STATUS, close.
 
 ## 8. Retro
 

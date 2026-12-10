@@ -5,14 +5,16 @@ match this file. Every field has a status:
 
 - `unverified` — inherited from MOA Blue or seen once, not checked on KTX 4.
 - `hypothesis` — a concrete decoding rule proposed from captures, not yet confirmed.
-- `verified` — confirmed by at least two captures with different values.
+- `verified` — confirmed by at least two captures with different values, **or** `verified (app)`:
+  fully defined by the official BlueLine app source (`APP_ANALYSIS.md`; owner decision
+  2026-12-10). Captures win over the app when they disagree.
 
 ## Device
 
 | Property | Value | Status | Evidence |
 | :--- | :--- | :--- | :--- |
 | Advertised name | `KTX4 Blue TERMA` (match `KTX4` / `KTX 4`) | verified | owner, 2026-12-08 |
-| MAC prefix | `CC:22:37` (Terma OUI; app filters on it) | app source | `APP_ANALYSIS.md` |
+| MAC prefix | `CC:22:37` (Terma OUI; app filters on it) | verified (app) | `APP_ANALYSIS.md` |
 | Pairing | passkey `123456`, MITM encryption, triggered by reading `d97352b1`; pairing mode = hold power 3–5 s (BT LED blinks slowly) | verified | owner, 2026-12-08, `docs/esphome/ktx4-pairing.yaml` |
 | Connections | only **one** BLE connection at a time | verified | owner, 2026-12-08 |
 | Firmware | ? | unverified | |
@@ -36,7 +38,7 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | Room target | b1 | 2–3 | `uint16 BE / 10` (×256 confirmed: `01 2C` = 30.0, `01 F4` = 50.0) | **15–30** (app; owner 2026-12-10) | **verified** (24.0, 30.0 = app); when off keeps the last target; **in element modes mirrors the element target** (008) | 001–009 |
 | Element current | b2 | 0–1 | `uint16 BE / 10` | ? | hypothesis (rises while heating, falls when off; 008: 42.9 vs app 45 while heating ~1.5 °C/min, read times not aligned) | 001–009 |
 | Element target | b2 | 2–3 | `uint16 BE / 10`; real setpoint only in element modes; **in room modes mirrors the room target** (element 35.3 > 30.0 in 007) | **30–60** (app; owner 2026-12-10) | **verified** (50.0 = app in 008; mirroring 001–007) | 001–009 |
-| Mode | b3 | 0 (bit 7 masked by the app, meaning unknown) | `0` off, `1`/`2` timer room/heater, `3`/`4` dryer room/heater, `5` manual room ("custom"), `6` manual heater, `7`/`8` schedule room/heater, `9` antifreeze, `16`–`19` errors (`APP_ANALYSIS.md`) | | **verified** for `0`, `5`, `6`, `7`, `8` (captures); the rest: **app source** (owner accepted 2026-12-10) | 001–009 |
+| Mode | b3 | 0 (bit 7 masked by the app, meaning unknown) | `0` off, `1`/`2` timer room/heater, `3`/`4` dryer room/heater, `5` manual room ("custom"), `6` manual heater, `7`/`8` schedule room/heater, `9` antifreeze, `16`–`19` errors (`APP_ANALYSIS.md`) | | **verified** for `0`, `5`, `6`, `7`, `8` (captures); the rest: **verified (app)** | 001–009 |
 
 ## Writes
 
@@ -76,3 +78,4 @@ and whether modes are `0/5/6/7/8` (gist, KTX4) or `0x20/0x21` (MOA code).
 - 2026-12-10: Owner: app minimums room 15 °C, heater 30 °C; app timer dialog offers "return to previous program" / "turn off" (= modes 3/4 vs 1/2); app power output setting range 120–1000 W.
 - 2026-12-10: Capture 009 → mode `8` verified; in schedule mode both targets read `00 00` during an off slot (owner confirmed the slot is off; seen once).
 - 2026-12-09: Official app decompiled (`APP_ANALYSIS.md`): full mode table, write sequences, extra characteristics b4–b8, app read uses ×255 + rounding (display bug).
+- 2026-12-10: Owner decision: the BlueLine app source counts as evidence → status `verified (app)` for rules it fully defines; captures still win on conflict. Mode values 1–4, 9, 16–19 and the MAC prefix moved from "app source" to `verified (app)`.

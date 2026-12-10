@@ -37,7 +37,7 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
 
 - **The official app is a protocol source, but its read code has bugs (2026-12-10)**
   - *Context:* the BlueLine app reads temperatures as `hi*255 + lo` and rounds to whole degrees, while it writes standard big-endian `value*10`. The gist copied the read bug.
-  - *Rule:* trust the app's **write** encoders and enums; check its **read** decoders against captures. App-source facts get their own status ("app source") in `KTX4_BLE.md`.
+  - *Rule:* trust the app's **write** encoders and enums; check its **read** decoders against captures. Rules fully defined by the app are `verified (app)` in `KTX4_BLE.md` (owner decision 2026-12-10): implement them without waiting for captures, keep a raw diagnostic sensor, and capture only when HA disagrees with the device.
 
 ## 3. Home Assistant Integration
 

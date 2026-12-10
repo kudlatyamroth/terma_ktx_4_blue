@@ -18,10 +18,14 @@ relevant to the current task.
 2. **Protocol Spec Is the Source of Truth:** every byte layout, scale, offset and mode value lives
    in `docs/protocol/KTX4_BLE.md` with a status (`unverified` / `hypothesis` / `verified`).
    Decoder code must match it; never change decoding without first updating the protocol spec and
-   adding a capture-backed test fixture.
-3. **Evidence, Not Guesses:** a field becomes `verified` only when backed by at least two captures
-   in `docs/protocol/captures/` (raw hex + reference values from the device/app/thermometer).
-   Never present a hypothesis as fact.
+   adding a test fixture backed by a capture or by an example from the app source.
+3. **Evidence, Not Guesses:** a field becomes `verified` when backed by **either** at least two
+   captures in `docs/protocol/captures/` (raw hex + reference values from the device/app/thermometer)
+   **or** the official BlueLine app source (`docs/protocol/APP_ANALYSIS.md`) that fully defines the
+   rule (owner decision 2026-12-10). Write the evidence next to the status. When a capture
+   contradicts the app, the capture wins (the app's read code has bugs, e.g. `hi*255+lo`).
+   Something the app does not define (e.g. the b4 layout) still needs captures. Never present a
+   hypothesis as fact.
 4. **Safe Writes:** do not add or change BLE writes until the matching reads are `verified`.
    Every write does a read-back and logs hex. Respect the element temperature limits from the
    protocol spec.

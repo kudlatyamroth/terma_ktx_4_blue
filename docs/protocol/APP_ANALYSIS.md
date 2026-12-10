@@ -5,8 +5,9 @@ pulled from their phone with adb on 2026-12-09 and decompiled locally with jadx 
 interoperability. The decompiled code stays outside git (`terma_src/` is in `.gitignore`). This file
 only describes behaviour in our own words.
 
-Evidence level: "app source" shows what the app **does**, not what the device accepts. A field still
-needs captures to become `verified` in `KTX4_BLE.md`, except where a capture already matched.
+Evidence level: a rule this file fully defines counts as `verified (app)` in `KTX4_BLE.md` (owner
+decision 2026-12-10). Captures still win when they disagree with the app, and rules the app does
+not define (e.g. the b4 layout) still need captures.
 
 ## Services and characteristics
 
