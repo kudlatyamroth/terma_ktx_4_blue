@@ -32,7 +32,11 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | `d97352b4-…` | read, write | **8** (read, 010); app resets with 4 × `00` | Heating-time counter (app: POWER_CONSUMPTION) | verified bytes 0–3 (010, 011) |
 | `d97352b5-…` | read, write | 3 (app) | Clock `[weekday, hour, minute]` | verified (app) |
 | `d97352b6-…` | read, write | 2 (010) | Timer; write `[0x00, minutes]` | verified (app) |
+| `d97352b7-…` | read, write | 1 (app) | Schedule early start in minutes | verified (app) |
 | `d97352b8-…` | read | 44 (010) | Diagnostic; byte 0 = device class; bytes 28–31 look like target/element temp, 38–40 and 43 grow per connection (010) | verified (app) for byte 0, rest unverified |
+| `d973f2e0-b19e-11e2-9e96-0800200c9a66` | service | — | Data transfer (schedule) | verified (app) |
+| `d973f2e1-…` | write, notify | 5 / 15 | RECEIVE_DATA: read requests `BB n 22 crc`; upload notifications | verified (app) |
+| `d973f2e2-…` | read, write | 15 | SEND_DATA: schedule frames `55 n 22 <10 slots> crc` | verified (app) |
 
 ## Field Decoding
 
@@ -49,6 +53,20 @@ Fill from a full GATT dump (SPEC-003, step 3a). The MOA values below are the sta
 | Clock | b5 | 0–2 | weekday `1`=Mon … `7`=Sun, hour, minute | 1–7, 0–23, 0–59 | verified (app); HA matches the heater (owner, 2026-12-10) | — |
 | Timer remaining | b6 | 0 | minutes to the end | 0–240 | verified (app) | — |
 | Device class | b8 | 0 | low nibble `0xF` → "second", else "first" | | verified (app) | — |
+
+## Weekly Schedule (SPEC-005, `schedule.py`)
+
+All rules **verified (app)** (`APP_ANALYSIS.md`); not yet read from the owner's heater.
+
+| Item | Rule |
+| :--- | :--- |
+| Payload | 340 bytes = 7 days (Monday first) × 48 slots of 30 min (336) + 4 padding bytes |
+| Slot byte | `& 0x7F` = whole °C, `0` = off (bit 7 ignored then); bit 7 = target: `1` heater, `0` room |
+| Valid range | room 15–30 °C, heater 30–60 °C; anything else → whole week invalid (our rule, the app does not check) |
+| Read | for n = 1..34: write `BB n 22 crc_hi crc_lo` to `d973f2e1`, read 15-byte frame from `d973f2e2`; slots = frame bytes 3–12; then read b7 |
+| Frame | `55 n 22 <10 slot bytes> crc_hi crc_lo`, CRC over bytes 0–12 |
+| CRC | CRC-16/CCITT-FALSE: poly `0x1021`, init `0xFFFF`, no reflection, no xor-out (`"123456789"` → `0x29B1`) |
+| Target per day | the app shows one target per day (from slot 0); we decode bit 7 per slot |
 
 ## Writes
 
@@ -92,3 +110,4 @@ and whether modes are `0/5/6/7/8` (gist, KTX4) or `0x20/0x21` (MOA code).
 - 2026-12-10: SPEC-006 step 1 → full mode table with `& 0x7F`, mode flag (bit 7, hypothesis); b4/b5/b6/b8 added: clock, timer, device class `verified (app)`, b4 layout unverified.
 - 2026-12-10: Capture 010 → b4 is 8 bytes: counter A (bytes 0–3) grows +300 per ~5.3 min of heating (seconds, minute steps; hypothesis), counter B constant; mode bit 7 = 0 while heating; b6 2 bytes; b8 44 bytes.
 - 2026-12-10: Capture 011 → counter A moves only in 300 s steps (0/+300 per poll while cycling at 55 °C) → seconds in 5-min steps, verified with 010; counter B constant in element mode too.
+- 2026-12-10: Weekly schedule section added from the app source (SPEC-005 A1): data-transfer service, frames, CRC, slot byte, b7.

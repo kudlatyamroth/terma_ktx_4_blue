@@ -11,7 +11,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
 | SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | ✅ Complete (2026-12-10) |
 | SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (next) |
-| SPEC-005 | Weekly schedule (read / calendar / write) + clock sync | 📝 Draft, awaiting approval |
+| SPEC-005 | Weekly schedule (read / calendar / write) | 🚧 Phase A approved and in progress (A1); phase C after SPEC-007 |
 
 ## Known Facts About the Hardware
 

@@ -37,6 +37,8 @@ Layout (decoded from the app's encoder/decoder):
 - One byte per slot: bit 7 = target (`1` heater, `0` room), bits 0–6 = temperature in whole °C,
   `0x00` = off. The app reads the day's target from the day's first slot (one target per day in
   the app UI); the format itself allows per-slot targets.
+- App decoder: requires exactly 340 bytes, masks temperatures with `0x7F`, merges equal
+  consecutive slots and drops ranges with value `0` (off). No range check on temperatures.
 - Transferred as **34 packets** of 10 slot bytes.
 
 Packet frame (15 bytes): `55 | n (1..34) | 22 | 10 slot bytes | crc_hi crc_lo`, CRC over bytes 0–12.

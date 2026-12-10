@@ -1,66 +1,122 @@
-# SPEC-005: Weekly schedule (read, show, write) + clock sync
+# SPEC-005: Weekly schedule (read, show, write)
 
-- **Status:** Draft
+- **Status:** Phase A approved (2026-12-10: app source as evidence, configurable interval (default 72 h) + refresh button); phase C draft
 - **Date Created:** 2026-12-10
 - **Area:** Protocol, Integration code
-- **Related:** `docs/protocol/APP_ANALYSIS.md` (schedule section), SPEC-003 (reads), future writes spec
-- **Depends on:** SPEC-003 closed. Phase C (writing) also needs the basic writes spec (mode +
-  temperature), because a written schedule only runs in schedule modes `7`/`8`.
+- **Related:** `docs/protocol/APP_ANALYSIS.md` (schedule section), SPEC-006 (done), SPEC-007 (writes)
+- **Depends on:** phase A: nothing. Phase C (writing) needs SPEC-007 (mode + temperature writes),
+  because a written schedule only runs in schedule modes `7`/`8`. Clock sync moved to SPEC-007.
 
 ---
 
 ## 1. Summary & Motivation
 
 The KTX 4 stores a 7-day program (48 × 30-min slots per day) and runs it in schedule modes. The
-official app reads and uploads it over the data-transfer service (`d973f2e0…`) and keeps the
-heater's clock (b5) in sync. We want the same in Home Assistant: see the active program, and change
-it from HA without the phone.
+official app reads and uploads it over the data-transfer service (`d973f2e0…`). We want to see the
+program in Home Assistant (phase A) and later change it from HA (phase C).
+
+The program rarely changes, and a read is ~70 BLE operations while the heater accepts only one
+connection, so HA reads it on a long, **configurable interval (default 72 h)** and on demand with
+a **Refresh schedule** button (owner decision 2026-12-10).
 
 ## 2. Non-Negotiables Checklist
 
-- [ ] Byte layout from `APP_ANALYSIS.md` moves into `KTX4_BLE.md` and becomes `verified` only after
-      captures (a read of a schedule the owner knows from the app).
-- [ ] Schedule read is safe: the request packets only ask for data (`BB n 22 crc`).
-- [ ] No schedule write before the read decoder is verified; every write is read back and compared.
-- [ ] Clock writes only when the device clock differs from HA's local time (like the app).
-- [ ] Python passes `ruff` + `ty`; protocol code stays pure (`protocol.py` or `schedule.py`).
+- [ ] Evidence = app source (`AGENTS.md` rule 3): layout, frames and CRC from `APP_ANALYSIS.md` are
+      `verified (app)`; a capture only if HA disagrees with the app.
+- [ ] Phase A only reads. The read request `BB n 22 crc` written to `d973f2e1` asks for a packet
+      and changes nothing (same as the app) — it counts as part of a read, not as a "write" under
+      `AGENTS.md` rule 4. No other writes.
+- [ ] Every frame's CRC is checked; a bad frame aborts the read and keeps the previous schedule.
+- [ ] Raw frames logged at debug level (hex), so a capture can be taken from the HA log.
+- [ ] Protocol code stays pure (`schedule.py`, no HA imports); `just py-check` clean.
 
-## 3. Affected Files
+## 3. Affected Files (phase A)
 
-- `custom_components/terma_moa_blue/schedule.py` (new, pure): CRC-16/CCITT-FALSE, request/packet
-  encode, frame decode, `WeekSchedule` model ↔ 336 slot bytes.
-- `api.py`: `read_schedule()`, `write_schedule()`, `sync_clock()`; schedule read on a slower cadence
-  than the 5-min poll (e.g. hourly + after any write), because it is 34 round trips.
-- `const.py`: data-transfer service + characteristic UUIDs, b5/b7 UUIDs.
-- `calendar.py` (new): read-only calendar entity showing the program as recurring blocks.
-- `sensor.py`: "Schedule next change" (timestamp), "Schedule current target", diagnostic
-  "Clock" (device time) and "Early start" (minutes).
-- `services.yaml` + `__init__.py`: action `set_schedule` (phase C).
-- `tests/test_schedule.py` + fixtures from captures; `docs/protocol/KTX4_BLE.md`.
+- `schedule.py` (new, pure): CRC-16/CCITT-FALSE, `read_request(n)`, `decode_frame`,
+  `decode_week`, `Slot` / `WeekSchedule`, merging slots into blocks, "slot at time" / "next change".
+- `const.py`: data-transfer UUIDs (`d973f2e0` service, `d973f2e1` RECEIVE_DATA, `d973f2e2`
+  SEND_DATA), b7 EARLIER_START, `CONF_SCHEDULE_INTERVAL` (default 72 h, 0–336), retry delay 1 h.
+- `api.py`: `read_schedule(client)` (34 request/read pairs + b7) run inside the normal poll
+  connection when due.
+- `coordinator.py`: due logic, persistence (`homeassistant.helpers.storage.Store`), `request_schedule_refresh()`.
+- `calendar.py` (new): read-only calendar "Heating schedule" with the program as events.
+- `sensor.py`: "Schedule target now", "Schedule next change" (timestamp), diagnostic "Early start"
+  (min) and "Schedule last read" (timestamp).
+- `button.py` (new): "Refresh schedule".
+- `__init__.py`: platforms `calendar`, `button`; pass the interval option to the coordinator.
+- `config_flow.py`, `strings.json`, `translations/en.json`: options field "Schedule refresh interval".
+- Tests: `tests/test_schedule.py`, entity tests; `docs/protocol/KTX4_BLE.md`.
 
 ## 4. Technical Design
+
+### Protocol (from `APP_ANALYSIS.md`, `verified (app)`)
+- 7 days, Monday first, 48 × 30-min slots = 336 bytes, padded to 340, sent as 34 packets × 10 bytes.
+- Slot byte: `0x00` = off; bit 7 = target (`1` heater, `0` room); bits 0–6 = whole °C.
+- Read packet n (1..34): write `BB n 22 crc_hi crc_lo` (CRC over the 3 bytes) to `d973f2e1`, then
+  read `d973f2e2` → frame `55 n 22 <10 slot bytes> crc_hi crc_lo` (CRC over bytes 0–12).
+- CRC-16/CCITT-FALSE: poly `0x1021`, init `0xFFFF`, no reflection, no xor-out (`"123456789"` → `0x29B1`).
+- Then read b7 = early start in minutes (1 byte).
 
 ### Model (pure)
 ```python
 @dataclass(frozen=True)
-class Slot:            # one 30-min slot
-    target: Literal["room", "heater"] | None   # None = off
-    temperature: int | None                    # whole °C
+class Slot:
+    target: Literal["room", "heater"] | None  # None = off
+    temperature: int | None  # whole °C
+
 
 @dataclass(frozen=True)
 class WeekSchedule:
-    days: tuple[tuple[Slot, ...], ...]         # 7 × 48, Monday first
-    early_start: int                           # minutes (b7)
+    days: tuple[tuple[Slot, ...], ...]  # 7 × 48, Monday first
+    early_start: int  # minutes (b7)
 
-def crc16_ccitt_false(data: bytes) -> int
-def read_request(n: int) -> bytes               # BB n 22 crc
-def decode_frame(frame: bytes) -> bytes         # 10 slot bytes, CRC checked
-def decode_week(slots: bytes) -> WeekSchedule   # 340 → model
-def encode_packets(week: WeekSchedule) -> list[bytes]   # 34 × 15-byte frames
+
+@dataclass(frozen=True)
+class Block:  # equal consecutive slots merged
+    weekday: int  # 0 = Monday
+    start: time
+    end: time  # end may be 24:00 → time.max handling
+    slot: Slot
 ```
-Ranges in HA are built by merging equal consecutive slots (like the app).
+`decode_week(slot_bytes, early_start)`, `blocks(week)`, `slot_at(week, datetime)`,
+`next_change(week, datetime)`. A block that runs to midnight and continues the next day stays two
+blocks (one per day), as the app shows it.
 
-### Action `set_schedule` (phase C)
+### Empty or invalid schedule (owner question 2026-12-10)
+- **Nothing set** (all slots `0x00`): a valid, empty week — the app drops `0` slots the same way.
+  Calendar without events, "Schedule target now" = `off`, "Schedule next change" = unknown, no
+  warning.
+- **Factory program** (if a new heater has one): shown like any other schedule.
+- **Out-of-range slot** (room outside 15–30 °C, heater outside 30–60 °C, e.g. `0xFF` = heater
+  127 °C from uninitialised memory): the whole week counts as invalid → schedule entities have no
+  value, one warning with the raw bytes; the cache keeps the raw bytes for a capture. The app does
+  not check this (it would show 127 °C).
+- **Target per slot:** the app takes room/heater from the day's first slot (one target per day in
+  its UI); we read bit 7 of every slot. Same result for app-made programs, exact for any other.
+
+### When to read (owner decision 2026-12-10)
+- Stored with `Store` (per config entry): raw 340 slot bytes + early start + `last_read` (UTC).
+- Options field **"Schedule refresh interval"** in hours: default **72**, range **0–336**;
+  **0 = manual only** (button, plus one read when there is no cache yet). Changing it reloads the
+  entry; the period still counts from `last_read`, so a shorter interval may trigger a read at once.
+- On setup: load the cache → entities show it at once. A read is **due** when there is no cache or
+  (interval > 0 and `now - last_read >= interval`).
+- A due read runs inside the next normal poll connection, after b1–b8.
+- **Refresh schedule** button: marks the read as due and requests a coordinator refresh; a
+  successful read sets `last_read = now`, so the interval starts again.
+- Failed read (BLE error or bad CRC): keep the old schedule, log a warning, retry after 1 h
+  (not after the full interval, not every 5 min); with interval 0 only the button retries.
+
+### Entities
+- **Calendar "Heating schedule"**: events from the blocks for the requested range; summary e.g.
+  "Room 21 °C" / "Heater 50 °C"; "off" blocks are not events. Current event = active block.
+- **Sensor "Schedule target now"**: e.g. `Room 21 °C` / `Heater 50 °C` / `off`; attributes
+  `target`, `temperature`.
+- **Sensor "Schedule next change"**: timestamp of the next block boundary (device class timestamp).
+- **Diagnostic "Early start"** (min), **"Schedule last read"** (timestamp).
+- Times use HA's local time zone. The heater clock matches HA (SPEC-006, owner); clock sync is SPEC-007.
+
+### Action `set_schedule` (phase C, after SPEC-007)
 ```yaml
 action: terma_moa_blue.set_schedule
 target: {device_id: …}
@@ -71,34 +127,31 @@ data:
                {from: "18:00", to: "22:00", target: room, temperature: 22}]
     tuesday:  …           # missing day = off all day
 ```
-Times must be on 30-min boundaries; temperature ranges per target (room 15–30, heater 30–60).
+Times on 30-min boundaries; room 15–30, heater 30–60. Write = notifications on `d973f2e1`, packets
+to `d973f2e2` as the device asks for them, then b7; read back and compare.
 
-### Clock
-On every poll read b5; if `[weekday, hour, minute]` differs from HA local time by more than
-1 minute, write it (phase B). Tolerates the minute rolling over between read and compare.
-
-## 5. Owner Measurements Needed
+## 5. Owner Checks
 
 | # | When | Do | Record |
 | :--- | :--- | :--- | :--- |
-| S1 | phase A | in the app note the active schedule (screenshots of each day) | HA debug log of the 34 frames + early start |
-| S2 | phase A | change one block in the app (e.g. Monday 06:00–08:00 24 → 25 °C), upload | frames again: only that slot range should change |
-| S3 | phase B | compare heater clock (b5) with the phone before/after one HA poll | raw b5 |
+| S1 | after phase A deploy | compare the HA calendar with the program in the app (one or two days are enough) | only if they differ: screenshot of the app day + the debug log lines with the frames |
 | S4 | phase C | upload a schedule from HA, open the app | the app shows the same program |
 
 ## 6. Verification Plan
 
-- [ ] `just py-check`, `just test` (CRC vectors, packet round trip, decode of S1/S2 fixtures)
-- [ ] S1/S2 match the app; S4 round trip app ↔ HA
+- [ ] `just py-check`, `just test` (CRC vector, frame round trip, week decode, blocks, slot at / next change, due logic, empty week, out-of-range week)
+- [ ] After deploy: schedule read once, then not again before the interval (debug log); button forces a read; options field works (0 = manual only)
+- [ ] S1: HA calendar matches the app
 
 ## 7. Step-by-Step Checklist
 
-- [ ] **Phase A1:** `schedule.py` + unit tests (CRC test vector `123456789` → `0x29B1`, frame round trip).
-- [ ] **Phase A2:** `api.read_schedule()` with raw frame debug log; slower cadence; capture S1.
-- [ ] **Phase A3:** verify against S1/S2 → `KTX4_BLE.md`; calendar + schedule sensors.
-- [ ] **Phase B:** moved to SPEC-007 (clock sync is a write); here only use the synced clock.
-- [ ] **Phase C:** `set_schedule` action with read-back; capture S4.
-- [ ] Close: LESSONS + STATUS.
+- [x] **Phase A1:** `schedule.py` + `tests/test_schedule.py` (CRC vector, frames, decode, blocks,
+      slot at / next change); `KTX4_BLE.md` schedule section `verified (app)`.
+- [ ] **Phase A2:** `api.read_schedule()` + due logic + interval option + `Store` cache + button; raw frame debug
+      log; diagnostic sensors "Early start", "Schedule last read". Deploy; check one read in the log.
+- [ ] **Phase A3:** calendar + "Schedule target now" + "Schedule next change"; deploy; S1.
+- [ ] **Phase A close:** LESSONS + STATUS (phase C stays open until after SPEC-007).
+- [ ] **Phase C:** `set_schedule` action with read-back; S4.
 
 ## 8. Retro
 
