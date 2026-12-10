@@ -18,6 +18,7 @@ from custom_components.terma_moa_blue.protocol import (
     TemperaturePair,
     decode_clock,
     decode_device_class,
+    decode_heating_seconds,
     decode_mode,
     decode_mode_flag,
     decode_temperature_pair,
@@ -149,3 +150,24 @@ def test_device_class(hex_: str, device_class: KtxDeviceClass) -> None:
 def test_device_class_empty_payload() -> None:
     with pytest.raises(ValueError, match="empty"):
         decode_device_class(b"")
+
+
+# b4 heating counter: bytes 0-3 = uint32 BE seconds, verified by captures 010 and 011.
+
+
+@pytest.mark.parametrize(
+    ("hex_", "seconds"),
+    [
+        ("0000c94c0000b4b0", 51532),  # 010, first poll
+        ("0000cba40000b4b0", 52132),  # 010, +300 per ~5 min of continuous heating
+        ("0000d2ac0000b4b0", 53932),  # 011, last poll
+        ("00000000", 0),  # after a reset (the app writes 4 zero bytes)
+    ],
+)
+def test_heating_seconds(hex_: str, seconds: int) -> None:
+    assert decode_heating_seconds(bytes.fromhex(hex_)) == seconds
+
+
+def test_heating_seconds_too_short() -> None:
+    with pytest.raises(ValueError, match="too short"):
+        decode_heating_seconds(bytes.fromhex("0000c9"))

@@ -29,7 +29,7 @@ CAPTURES = {
 }
 
 EXTRA = {
-    "counter": bytes.fromhex("00000102"),
+    "counter": bytes.fromhex("0000d2ac0000b4b0"),  # capture 011
     "clock": bytes([1, 22, 48]),
     "timer": bytes.fromhex("1e00"),
     "diagnostic": bytes.fromhex("00"),
@@ -131,7 +131,7 @@ def test_sensors_timer_room_mode() -> None:
     assert values["target_room_temperature"] == 30.0
     assert values["device_clock"] == "Mon 22:48"
     assert values["device_class"] == "first"
-    assert values["raw_counter"] == "00 00 01 02"
+    assert values["raw_counter"] == "00 00 d2 ac 00 00 b4 b0"
     assert values["raw_timer"] == "1e 00"
 
 
@@ -156,3 +156,12 @@ def test_unknown_mode_sensor_masks_bit_7() -> None:
     device._decode(device.raw["room"], device.raw["element"], device.raw["mode"])
     mode_sensor = next(d for d in SENSORS if d.key == "operating_mode")
     assert TermaMoaBlueSensor(coordinator, mode_sensor).native_value == "unknown_33"
+
+
+def test_heating_time_and_energy_sensors() -> None:
+    values = _sensor_values("003-manual-room")
+    assert values["heating_time"] == 14.9811  # 53932 s
+    assert values["heating_energy"] == 2.996  # default 200 W
+    descriptions = {d.key: d for d in SENSORS}
+    assert descriptions["heating_energy"].state_class == "total_increasing"
+    assert descriptions["heating_time"].state_class == "total_increasing"

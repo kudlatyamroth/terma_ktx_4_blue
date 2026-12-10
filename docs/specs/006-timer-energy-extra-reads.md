@@ -76,6 +76,12 @@ which bytes grow, and by how much per minute of heating (1/min → minutes, 60/m
 Then energy (kWh) = heating hours × rated power / 1000 as a `TOTAL_INCREASING` sensor for
 the Energy dashboard (a reset on the device is handled by `TOTAL_INCREASING`).
 
+### Rated power (step 3, owner decision 2026-12-10)
+Options flow field "Rated power" (120–1000 W), **default 200 W** (the owner's element: painted
+960 × 200 radiator per Terma's selection table). "Heating Time" (h) and "Energy" (kWh) are
+`TOTAL_INCREASING`. Changing the rated power rescales the whole counter: lowering it looks like a
+meter reset to HA, raising it adds a one-time jump to the Energy dashboard.
+
 ## 5. Owner Checks
 
 No measurement session before implementation. After the deploy of step 2:
@@ -96,10 +102,10 @@ No measurement session before implementation. After the deploy of step 2:
 
 - [x] **Step 1:** `protocol.py`: full mode table + `& 0x7F` + mode flag; `decode_timer`,
       `decode_clock`, `decode_device_class`; tests from app-source examples; `KTX4_BLE.md` updated.
-- [~] **Step 2:** (code done and deployed 2026-12-10; E1 pending) `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
+- [x] **Step 2:** (code done and deployed 2026-12-10; E1 pending) `api.py` reads b4, b5, b6, b8; entities: timer remaining, clock, device class,
       mode flag + raw hex sensors for b4–b8; climate handles timer / antifreeze / error modes.
       Deploy; owner does E1.
-- [ ] **Step 3:** decode b4 from E1 (raw sensor history); options flow with rated power (120–1000 W); energy sensor.
+- [x] **Step 3:** (code 2026-12-10, deploy pending) decode b4 from E1 (raw sensor history); options flow with rated power (120–1000 W); energy sensor.
 - [ ] **Step 4:** LESSONS + STATUS, close.
 
 ## 8. Retro

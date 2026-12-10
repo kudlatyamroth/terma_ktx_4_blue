@@ -43,6 +43,10 @@ Format: **Title** — *Symptom* → *Root Cause* → *Rule / Fix* (with date and
   - *Symptom:* the agent named "the timer key" for the heating counter from the extracted text, which only says "press and hold the key [icon]"; the same key also starts a timer (short press) and resets the counter (long hold).
   - *Rule / Fix:* check key icons by rendering the PDF page (Read with `pages`), not from extracted text; in owner instructions spell out short press / hold / long hold effects. Counter = TIMER key (pp. 16–18).
 
+- **Do not fix a counter's step size from two samples (2026-12-10, captures 010/011)**
+  - *Symptom:* two polls with +300 each were read as "+60 per minute"; a longer history showed only 0 / +300 steps (the device stores heating time in 300 s chunks).
+  - *Rule / Fix:* for counters, collect a history with both busy and idle periods before choosing the resolution; also b4 is 8 bytes although the app writes 4 to reset it.
+
 ## 3. Home Assistant Integration
 
 - **Debug logging does not need a restart**

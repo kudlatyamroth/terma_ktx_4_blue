@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import CONF_RATED_POWER, DEFAULT_RATED_POWER, DOMAIN, MANUFACTURER, MODEL
 from .coordinator import TermaMoaBlueCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +28,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(f"Could not find Terma MOA Blue device with address {address}")
 
     coordinator = TermaMoaBlueCoordinator(hass, ble_device)
+    # Options changes reload the entry (OptionsFlowWithReload), so reading once here is enough.
+    coordinator.device.rated_power_w = entry.options.get(CONF_RATED_POWER, DEFAULT_RATED_POWER)
 
     try:
         await coordinator.async_config_entry_first_refresh()

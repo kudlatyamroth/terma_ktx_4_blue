@@ -134,3 +134,15 @@ def test_update_survives_failed_extra_read() -> None:
     assert device.clock == DeviceClock(weekday=1, hour=22, minute=48)
     assert device.device_class is None
     assert set(device.raw) == {"room", "element", "mode", "timer", "clock"}
+
+
+def test_heating_energy_from_counter_and_rated_power() -> None:
+    device = _device()
+    assert device.heating_seconds is None
+    assert device.heating_energy_kwh is None
+    device._decode_extra({"counter": bytes.fromhex("0000d2ac0000b4b0")})  # capture 011
+    assert device.heating_seconds == 53932
+    assert device.rated_power_w == 200  # default
+    assert device.heating_energy_kwh == 2.996  # 14.98 h × 200 W
+    device.rated_power_w = 120
+    assert device.heating_energy_kwh == 1.798

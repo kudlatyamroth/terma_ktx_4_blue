@@ -140,3 +140,13 @@ def decode_device_class(data: bytes) -> KtxDeviceClass:
     if not data:
         raise ValueError("diagnostic payload is empty")
     return KtxDeviceClass.SECOND if data[0] & 0x0F == 0x0F else KtxDeviceClass.FIRST
+
+
+def decode_heating_seconds(data: bytes) -> int:
+    """Decode b4 bytes 0-3: seconds of heating since the last reset (uint32 BE, 300 s steps).
+
+    Bytes 4-7 hold a second, still unknown counter and are ignored (captures 010, 011).
+    """
+    if len(data) < 4:
+        raise ValueError(f"heating counter payload too short: {data.hex(' ')!r}")
+    return int.from_bytes(data[0:4], "big")

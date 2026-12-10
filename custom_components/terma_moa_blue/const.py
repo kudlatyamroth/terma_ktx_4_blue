@@ -21,6 +21,13 @@ DEFAULT_PAIRING_CODE = "123456"
 # Poll interval in seconds; the heater accepts one connection at a time, so keep polls sparse.
 UPDATE_INTERVAL = 300
 
+# Rated power of the heating element, for the energy sensor (options flow). The default is the
+# owner's 200 W element; the app accepts 120-1000 W.
+CONF_RATED_POWER = "rated_power"
+DEFAULT_RATED_POWER = 200
+MIN_RATED_POWER = 120
+MAX_RATED_POWER = 1000
+
 # Setpoint ranges, same as the BlueLine app (owner 2026-12-10, APP_ANALYSIS.md).
 MIN_ROOM_TEMP = 15
 MAX_ROOM_TEMP = 30

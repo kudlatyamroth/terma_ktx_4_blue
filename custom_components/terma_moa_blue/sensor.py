@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -109,6 +109,28 @@ SENSORS: tuple[TermaSensorDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         value_fn=lambda d: d.timer_remaining,
+    ),
+    # Counter of the device since its last reset; TOTAL_INCREASING handles a reset to 0.
+    TermaSensorDescription(
+        key="heating_time",
+        name="Heating Time",
+        icon="mdi:timer-sand",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=2,
+        value_fn=lambda d: (
+            None if d.heating_seconds is None else round(d.heating_seconds / 3600, 4)
+        ),
+    ),
+    TermaSensorDescription(
+        key="heating_energy",
+        name="Energy",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        value_fn=lambda d: d.heating_energy_kwh,
     ),
     _diagnostic("device_clock", "Heater Clock", "mdi:clock-outline", _clock_value),
     _diagnostic(

@@ -42,5 +42,18 @@
         "name": "Operating Mode"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heating element",
+        "data": {
+          "rated_power": "Rated power"
+        },
+        "data_description": {
+          "rated_power": "Rated power of your heating element in W (on the element, the invoice, or the radiator's selection table). Energy = heating time × rated power. Default 200 W."
+        }
+      }
+    }
   }
 }

@@ -9,7 +9,7 @@ Single source of truth for progress. Roadmap: `PLAN.md`.
 | SPEC-002 | ESP32 / ESPHome pairing guide | 📝 Draft, owner answers collected, awaiting approval |
 | SPEC-003 | KTX 4 read decoding + raw diagnostics (read-only) — runs before SPEC-001 | ✅ Complete (2026-12-10); step 6 ships with the next deploy |
 | SPEC-004 | Stability and HA modernization | 📝 Not started |
-| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | 🚧 In progress: steps 1–2 coded, deployed; E1 done (captures 010, 011, counter decoded) → step 3 (energy) next |
+| SPEC-006 | Timer, energy counter, full mode table, extra raw reads (read-only) | 🚧 In progress: steps 1–2 coded, steps 1–3 coded (heating time + energy, default 200 W); step 3 deploy pending, then close |
 | SPEC-007 | Writes: mode, setpoint, timer start/stop, counter reset, clock sync | 📝 Not started (after SPEC-006) |
 | SPEC-005 | Weekly schedule (read / calendar / write) + clock sync | 📝 Draft, awaiting approval |
 

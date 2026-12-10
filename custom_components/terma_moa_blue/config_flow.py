@@ -11,11 +11,41 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.const import CONF_ADDRESS
+from homeassistant.const import CONF_ADDRESS, UnitOfPower
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+)
 
-from .const import DOMAIN, SERVICE_UUID
+from .const import (
+    CONF_RATED_POWER,
+    DEFAULT_RATED_POWER,
+    DOMAIN,
+    MAX_RATED_POWER,
+    MIN_RATED_POWER,
+    SERVICE_UUID,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+OPTIONS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_RATED_POWER, default=DEFAULT_RATED_POWER): probatio.All(
+            NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_RATED_POWER,
+                    max=MAX_RATED_POWER,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                    unit_of_measurement=UnitOfPower.WATT,
+                )
+            ),
+            probatio.Coerce(int),
+        ),
+    }
+)
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -27,6 +57,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Initialize the config flow."""
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._discovered_devices: dict[str, str] = {}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> config_entries.OptionsFlow:
+        """Get the options flow (rated power for the energy sensor)."""
+        return OptionsFlow()
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -130,5 +168,22 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     probatio.Required(CONF_ADDRESS): probatio.In(self._discovered_devices),
                 }
+            ),
+        )
+
+
+class OptionsFlow(config_entries.OptionsFlowWithReload):
+    """Options: rated power of the heating element."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Manage the options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, self.config_entry.options
             ),
         )

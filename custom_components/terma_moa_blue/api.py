@@ -24,6 +24,7 @@ from .const import (
     CHAR_MODE,
     CHAR_ROOM_TEMP,
     CHAR_TIMER,
+    DEFAULT_RATED_POWER,
 )
 from .protocol import (
     ELEMENT_MODES,
@@ -34,6 +35,7 @@ from .protocol import (
     KtxMode,
     decode_clock,
     decode_device_class,
+    decode_heating_seconds,
     decode_mode,
     decode_mode_flag,
     decode_temperature_pair,
@@ -93,6 +95,9 @@ class TermaMoaBlueDevice:
         self._timer_minutes: int | None = None
         self._clock: DeviceClock | None = None
         self._device_class: KtxDeviceClass | None = None
+        self._heating_seconds: int | None = None
+        # Rated power of the element in W (from the config entry options), for energy.
+        self.rated_power_w: int = DEFAULT_RATED_POWER
         # Last raw payload per characteristic (RAW_* keys), for diagnostics and captures.
         self.raw: dict[str, bytes] = {}
 
@@ -155,6 +160,18 @@ class TermaMoaBlueDevice:
     def device_class(self) -> KtxDeviceClass | None:
         """Device class from the diagnostic characteristic (b8)."""
         return self._device_class
+
+    @property
+    def heating_seconds(self) -> int | None:
+        """Seconds of heating since the last counter reset (b4, 300 s steps)."""
+        return self._heating_seconds
+
+    @property
+    def heating_energy_kwh(self) -> float | None:
+        """Energy used since the last counter reset: heating time × rated power."""
+        if self._heating_seconds is None:
+            return None
+        return round(self._heating_seconds / 3600 * self.rated_power_w / 1000, 3)
 
     async def _execute_with_connection(
         self, operation: Callable[[BleakClient], Awaitable[None]]
@@ -274,11 +291,13 @@ class TermaMoaBlueDevice:
         self._timer_minutes = self._try_decode(raw, RAW_TIMER, decode_timer)
         self._clock = self._try_decode(raw, RAW_CLOCK, decode_clock)
         self._device_class = self._try_decode(raw, RAW_DIAGNOSTIC, decode_device_class)
+        self._heating_seconds = self._try_decode(raw, RAW_COUNTER, decode_heating_seconds)
         _LOGGER.debug(
-            "Decoded timer %s min, clock %s, device class %s",
+            "Decoded timer %s min, clock %s, device class %s, heating %s s",
             self._timer_minutes,
             self._clock,
             self._device_class,
+            self._heating_seconds,
         )
 
     @staticmethod
