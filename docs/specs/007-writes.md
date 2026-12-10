@@ -1,0 +1,166 @@
+# SPEC-007: Writes — on/off, mode, setpoint, timer, counter reset, clock sync
+
+- **Status:** Approved (2026-12-10), not started
+- **Date Created:** 2026-12-10
+- **Area:** Protocol, Integration code
+- **Related:** `docs/protocol/APP_ANALYSIS.md`, `docs/protocol/KTX4_BLE.md`, SPEC-003/006 (reads),
+  SPEC-005 phase C (schedule upload, after this spec)
+
+---
+
+## 1. Summary & Motivation
+
+Since SPEC-003 the integration only reads; every control in HA raises "Control is disabled". All
+matching reads are now verified (b1–b3 by captures, b4–b6 by captures / app), so HA can control the
+heater like the BlueLine app: on/off, manual or schedule mode, setpoint, timer, heating-counter reset
+and clock sync.
+
+This is the first spec that changes the heater's state. Every write follows the app's exact byte
+sequence, is read back and compared, and is logged in hex.
+
+## 2. Non-Negotiables Checklist
+
+- [ ] Payloads and order of writes = the app (`verified (app)`, section 4); no invented sequences.
+- [ ] Every write: log payload hex → read back → log read-back hex → compare; a mismatch raises a
+      `HomeAssistantError` with both hex values and triggers a refresh.
+- [ ] Setpoints clamped and validated: room 15–30 °C, heater 30–60 °C, **whole degrees** (the app
+      writes whole degrees only); timer 1–240 min.
+- [ ] No writes while the heater reports an error mode (16–19), except "off".
+- [ ] Writes share the BLE lock and connection logic with reads (one connection at a time).
+- [ ] Encoders are pure (`protocol.py`) with tests; `just py-check` clean.
+- [ ] Owner checks each write type once on the device (section 5) before the spec closes.
+
+## 3. Affected Files
+
+- `protocol.py`: `encode_mode`, `encode_temperature`, `encode_timer`, `encode_clock`,
+  `COUNTER_RESET`, `MANUAL_MODES`, `SCHEDULE_MODES`, `timer_mode(target, at_end)`.
+- `api.py`: remove `WRITES_DISABLED`; `_write_verified(client, char, payload, check)`;
+  `set_mode`, `set_mode_with_temperature`, `set_temperature`, `start_timer`, `reset_counter`;
+  clock sync inside the poll.
+- `climate.py`: HVAC off/heat and target temperature write; step 1 °C.
+- `select.py` (new): "Mode" — off / manual room / manual heater / schedule room / schedule heater.
+- `button.py`: "Stop Timer", "Reset Heating Counter".
+- `coordinator.py`: Store for "mode before timer" (and, for variant C, "return to schedule at").
+- `services.yaml`, `__init__.py`: action `terma_moa_blue.start_timer`.
+- `strings.json`, `translations/en.json`; tests; `docs/protocol/KTX4_BLE.md` (Writes table).
+
+## 4. Technical Design
+
+### Payloads (all `verified (app)`, `APP_ANALYSIS.md` + app classes named below)
+
+| Write | Char | Payload |
+| :--- | :--- | :--- |
+| Mode | b3 | 1 byte, mode number (`encodeOperatingMode`) |
+| Setpoint | b1 (room) / b2 (heater) | `°C × 10` as 4-byte big-endian: 30 °C → `00 00 01 2c` (`encodeTemperature`) |
+| Timer | b6 | `00 mm` (`encodeTimerTime`), 1–240 min |
+| Heating counter reset | b4 | `00 00 00 00` (`ResetPower`) |
+| Clock | b5 | `[weekday 1=Mon..7=Sun, hour, minute]` (`ReadBasicParams.writeDate`) |
+
+### Sequences (order as in the app)
+
+| Action | Sequence | App class |
+| :--- | :--- | :--- |
+| Mode only (off, schedule, manual keeping the stored setpoint) | b3 ← mode → wait 1 s → read b3, b1, b2 | `SetMode` |
+| Mode + setpoint (turn on, change setpoint) | b3 ← mode → b1/b2 ← setpoint (of the mode's target) → read back | `WriteBasicParams` |
+| Timer | b1/b2 ← setpoint → b3 ← mode `1`–`4` → b6 ← `00 mm` → read back | `SetTimer` |
+| Counter reset | b4 ← `00 00 00 00` → read back b4 | `ResetPower` |
+| Clock sync | read b5 → if it differs from HA local time → b5 ← now | `ReadBasicParams.syncDate` |
+
+Read-back checks: b3 `& 0x7F` = the written mode; target bytes 2–3 of b1/b2 = the written setpoint
+(only for the active target; the other one mirrors it, captures 002/008); b6 byte 0 = minutes (±1,
+the countdown may tick); b4 bytes 0–3 = 0; b5 = written value (±1 min).
+
+### Entities and behaviour
+
+- **Climate "Room" / "Element"** (existing):
+  - HVAC **Heat** → manual mode of that kind (`5` room / `6` heater) with the entity's last known
+    setpoint (or the minimum if none), via mode + setpoint.
+  - HVAC **Off** → mode `0`.
+  - **Set temperature only on the active kind (Q1):** the entity whose kind (room / heater) is not
+    active drops `TARGET_TEMPERATURE` from its supported features, so HA hides the setpoint
+    control; a call through an action still raises "Element temperature can only be set in a
+    heater mode" (and the same for room).
+  - **Manual or timer mode active:** write the setpoint to its characteristic.
+  - **Schedule mode active (Q3):** see "Setpoint during the schedule" below.
+  - Step 1 °C (whole degrees, like the app).
+- **Select "Mode"**: `off`, `manual_room`, `manual_heater`, `schedule_room`, `schedule_heater`;
+  shows timer / antifreeze / error modes as read-only current state (option list shows them only
+  while active). Selecting writes the mode only (the heater keeps its stored setpoint).
+- **Action `start_timer`**: `minutes` 1–240, `target` room|heater, `temperature`, `at_end`
+  turn_off (modes `1`/`2`) | return_to_previous (modes `3`/`4`).
+- **Remember the mode before a timer (Q2):** `start_timer` first stores the current mode and its
+  setpoint (Store, survives a restart). **Button "Stop Timer"** restores that mode + setpoint
+  (mode + setpoint sequence). A timer not started from HA (app, local key) has no stored mode →
+  Stop Timer turns the heater off and says so in the log. The stored mode is cleared when the
+  timer ends by itself (mode no longer a timer mode at a poll).
+- **Button "Reset Heating Counter"** (`EntityCategory.CONFIG`): b4 ← zeros. The Energy sensor is
+  `TOTAL_INCREASING`, so HA treats it as a meter reset (no negative energy).
+- **Clock sync (Q4: always on, like the app)**: on every poll, after reading b5; tolerance ±1 min
+  (a poll can straddle a minute). Covers DST changes. Logged at info level when it writes.
+
+### Setpoint during the schedule (Q3)
+Unknown how the heater treats a setpoint written while a schedule mode runs → measurement W3b
+first:
+- **B (preferred, if the heater supports it):** write the setpoint only, keep the schedule mode;
+  the heater holds it until the next block and returns to the program itself.
+- **C (if B does not work):** HA switches to the manual mode with the new setpoint, stores "return
+  to schedule at <next change>" (Store, survives a restart), and at that time writes the schedule
+  mode back. HA shows a notification "The heater returns to the schedule at 22:00". Option
+  "Return to schedule automatically" (default on); off = stays manual until changed by hand.
+- Until W3b decides, a setpoint change in a schedule mode is rejected with "Switch to a manual
+  mode to change the temperature".
+
+### Errors
+A failed or mismatched write raises `HomeAssistantError` ("Heater did not confirm …, wrote …, read
+…"); the coordinator refreshes either way so the UI shows the real state.
+
+## 5. Owner Checks
+
+| # | Step | Do in HA | Check on the heater / in the app |
+| :--- | :--- | :--- | :--- |
+| W1 | 2 | Room climate → Off, then Heat | heater off / on in manual room, app shows it |
+| W2 | 2 | Room climate setpoint 22 → 23 °C | app shows 23 °C |
+| W3 | 2 | Element climate → Heat, setpoint 45 °C | app: manual heater 45 °C |
+| W3b | 2 | in a schedule mode during a block, write setpoint +1 °C **without** changing the mode (a test button/action in the debug build) | does b1/b2 target change? what does the app show? what happens at the next block boundary? |
+| W4 | 2 | Mode select → schedule room | app: schedule mode, program unchanged |
+| W5 | 3 | from manual heater 45 °C: `start_timer` 5 min room 22 °C, turn off; Stop Timer | app shows the timer; after Stop: manual heater 45 °C again |
+| W5b | 3 | `start_timer` 2 min, let it end by itself | heater off at the end (turn-off timer) |
+| W6 | 4 | Reset Heating Counter (only if you accept losing the current count) | Heating Time → 0 |
+| W7 | 4 | nothing (clock sync runs by itself) | log line only if the clock was off; clock still matches |
+
+Each check: if HA and the app disagree, send the debug log lines with `Write … / read back …`.
+
+## 6. Verification Plan
+
+- [ ] `just py-check`, `just test` (encoders, sequences on a fake client incl. mismatch and BLE
+      error, entity → api mapping, clock tolerance)
+- [ ] W1–W7 on the device
+- [ ] `KTX4_BLE.md` Writes table: each write `verified` after its owner check
+
+## 7. Step-by-Step Checklist
+
+- [ ] **Step 1:** encoders + sequences in `protocol.py`; `_write_verified` in `api.py`; tests with a
+      fake client. No entity changes yet.
+- [ ] **Step 2:** climate on/off + setpoint (active kind only), mode select, schedule-mode setpoint
+      rejected + W3b test hook; deploy; W1–W4, W3b.
+- [ ] **Step 2b:** setpoint during the schedule: variant B or C (with option + notification) per W3b.
+- [ ] **Step 3:** `start_timer` action (stores the previous mode) + Stop Timer button; deploy; W5, W5b.
+- [ ] **Step 4:** Reset Heating Counter button + clock sync; deploy; W6, W7.
+- [ ] **Step 5:** LESSONS + STATUS, close; unblocks SPEC-005 phase C.
+
+## 8. Owner Decisions (2026-12-10)
+
+- **Q1 — setpoint on the inactive entity:** not allowed. The inactive entity hides its setpoint
+  control; an action call raises an error ("heater temperature only in a heater mode").
+- **Q2 — Stop Timer:** return to the mode (and setpoint) active before the timer; `start_timer`
+  stores it persistently. Unknown previous mode (timer started elsewhere) → off.
+- **Q3 — setpoint in a schedule mode:** test variant B (W3b); if the heater does not hold it until
+  the next block by itself, variant C (HA returns to the schedule at the next change, stored,
+  notification, option "Return to schedule automatically").
+- **Q4 — clock sync:** always on, like the app.
+
+## 9. Retro
+
+- **Obstacles:**
+- **Root cause & solution:**
+- **Entries added to `docs/LESSONS.md`:**
